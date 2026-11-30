@@ -173,7 +173,7 @@ erDiagram
     trainers ||--o{ client_email_registration_tokens : "発行"
     clients ||--o{ client_email_change_tokens : "メールアドレス変更"
     clients ||--o{ client_password_reset_tokens : "パスワード再設定"
-    trainees ||--o{ trainee_intake_survey_tokens : "愛犬アンケート案内"
+    trainees ||--o{ trainee_intake_survey_tokens : "愛犬アンケートの案内"
     trainers ||--o{ trainee_intake_survey_tokens : "発行"
     trainees ||--o{ trainee_personality_diagnosis_tokens : "愛犬性格診断の案内"
     trainers ||--o{ trainee_personality_diagnosis_tokens : "発行"
@@ -624,7 +624,7 @@ erDiagram
 |---------|-----|------|----------|------|
 | id | BIGINT UNSIGNED | NO | auto_increment | 主キー |
 | client_id | BIGINT UNSIGNED | NO | — | 会員のID（外部キー） |
-| name | VARCHAR(50) | YES | NULL | 名前。**任意**（2026-10 に NOT NULL から NULL 許容に変更。愛犬アンケート案内だけを先に発行する運用のため）。未登録のときの表示は要件定義書 6-16「名前が未登録のときの表示」（トレーナー側は「名前未登録」、会員側は「愛犬」）。愛犬アンケートの回答で上書きされる（**2026-10 変更**：当初は未登録のときだけ埋まるとしていた）。犬の名前はひらがな・カタカナが多く、よみ（かな）は持たない |
+| name | VARCHAR(50) | YES | NULL | 名前。**任意**（2026-10 に NOT NULL から NULL 許容に変更。愛犬アンケートの案内だけを先に発行する運用のため）。未登録のときの表示は要件定義書 6-16「名前が未登録のときの表示」（トレーナー側は「名前未登録」、会員側は「愛犬」）。愛犬アンケートの回答で上書きされる（**2026-10 変更**：当初は未登録のときだけ埋まるとしていた）。犬の名前はひらがな・カタカナが多く、よみ（かな）は持たない |
 | breed | VARCHAR(100) | YES | NULL | 犬種。自由入力（「ミックス」等の表記に対応するためマスタは持たない） |
 | sex | VARCHAR(20) | YES | NULL | 性別。値は 5-20. 参照 |
 | birth_year | SMALLINT UNSIGNED | YES | NULL | 誕生日の年（2026-10 新設。旧 `birth_date` を年・月・日に分けた。下の注記参照）。誕生日は分かるところだけ入れる |
@@ -1293,11 +1293,11 @@ erDiagram
 
 #### DS-1000 trainee_intake_survey_tokens（愛犬アンケート用 URL のトークン）
 
-**概要**: トレーナーがトレーニーごとに発行する、愛犬アンケート案内（QR コード・URL）の URL のトークンを管理する。お客様はこの URL からログインせずに愛犬アンケートに回答し（回答は D-1100）、送信するとトークンは使用済みになる。
+**概要**: トレーナーがトレーニーごとに発行する、愛犬アンケートの案内（QR コード・URL）の URL のトークンを管理する。お客様はこの URL からログインせずに愛犬アンケートに回答し（回答は D-1100）、送信するとトークンは使用済みになる。
 
 **対応する要件**:
-- 愛犬アンケート案内の発行（6-16-8）
-- 愛犬アンケート案内の取消（6-16-9）
+- 愛犬アンケートの案内の発行（6-16-8）
+- 愛犬アンケートの案内の取消（6-16-9）
 - 愛犬アンケートの回答（6-15-17）
 
 ##### カラム定義
@@ -1461,8 +1461,8 @@ erDiagram
 | create_trainee_measurement | トレーニー計測値登録 |
 | edit_trainee_measurement | トレーニー計測値編集 |
 | delete_trainee_measurement | トレーニー計測値削除 |
-| create_trainee_intake_survey_token | 愛犬アンケート案内の発行 |
-| delete_trainee_intake_survey_token | 愛犬アンケート案内の取消 |
+| create_trainee_intake_survey_token | 愛犬アンケートの案内の発行 |
+| delete_trainee_intake_survey_token | 愛犬アンケートの案内の取消 |
 | create_trainee_personality_diagnosis_token | 愛犬性格診断の案内の発行（**2026-10 追加**。**2026-10-19 から新しくは記録しない**：単独の愛犬性格診断の案内を新しく発行しなくなったため。今までの記録の表示は残す） |
 | create_trainee_combined_survey_token | 愛犬アンケート＆愛犬性格診断の案内の発行（**2026-10-19 追加**。2 つの案内を作るが、操作は 1 つなので 1 件） |
 | delete_trainee_combined_survey_token | 愛犬アンケート＆愛犬性格診断の案内の取消（**2026-10-19 追加**） |
@@ -1481,8 +1481,8 @@ erDiagram
 `target_type` には短縮クラス名を格納する（例：会員は `'Client'`、トレーニング記録は `'TrainingRecord'`、トレーニーは `'Trainee'`、計測値は `'TraineeMeasurement'`）。トレーニーは詳細画面が会員詳細（S-0305）内に置かれるため、参照の操作種別（`view_trainee`）は持たない（トレーニーの参照は `view_client` に含める。計測値も同様）。契約は `'ClientContract'`、利用は `'ClientUsage'` を格納する。契約・利用も会員詳細（S-0305）の中だけで表示するため、参照の操作種別は持たない（参照は `view_client` に含める）。
 
 - **`view_trainee` を持たない注記の前提について**（2026-10 追記）：上の「トレーニーは詳細画面が会員詳細（S-0305）内に置かれるため」は、トレーニーを会員詳細の中だけで扱っていた段階①の前提で書いたもの。その後、トレーニー詳細は独立した画面（S-0309、`trainees.show`）になったが、トレーニー詳細の参照は記録していない（`view_trainee` は持たない）点は変わっていない。2026-10 に愛犬アンケートの回答（D-1100。愛犬の健康状態などを含む）を S-0309 で表示するようになったが、本書では参照の操作種別を追加していない。**第1段階では記録しない**。愛犬アンケートの回答を S-0309 で見せるようになっても、参照を記録しない既存の方針のまま。第2段階（回答を AI に送る段階）で、個人情報の扱いと一緒に見直す
-- **愛犬アンケート案内**（2026-10 追加）：`create_trainee_intake_survey_token`（発行）・`delete_trainee_intake_survey_token`（取消）の `target_type` は `'Trainee'`、`target_id` はトレーニーの id とする（トークンの行は取消で物理削除されるため、トークンではなくトレーニーを対象として記録する）。案内の発行は会員詳細（S-0305）の「愛犬アンケートの案内を発行」だけで行う（トレーニー登録 S-0308 では発行しない。**2026-10 変更**）ため、発行は必ず `create_trainee_intake_survey_token` として記録される
-- **愛犬性格診断の案内**（2026-10 追加）：`create_trainee_personality_diagnosis_token`（発行）・`delete_trainee_personality_diagnosis_token`（取消）と、結果の削除 `delete_trainee_personality_diagnosis_result`、アドバイスの更新 `edit_trainee_personality_diagnosis_evaluation`・公開 `publish_trainee_personality_diagnosis_evaluation`・公開取消 `unpublish_trainee_personality_diagnosis_evaluation`（**2026-10-18 追加**）の `target_type` は `'Trainee'`、`target_id` はトレーニーの id とする（愛犬アンケート案内と同じ。結果の id は記録しない）。（**2026-10-18 変更**：その前〔段階1 の②〕は、評価文の公開を `create_training_record` として記録していた。公開で記録を作らなくなったため、専用の種別にした）愛犬性格診断詳細（S-0313）を見たことは記録しない。お客様の愛犬性格診断の回答と、トレーナーが結果を見たこと（トレーニー詳細を見たことに含める）は記録しない
+- **愛犬アンケートの案内**（2026-10 追加）：`create_trainee_intake_survey_token`（発行）・`delete_trainee_intake_survey_token`（取消）の `target_type` は `'Trainee'`、`target_id` はトレーニーの id とする（トークンの行は取消で物理削除されるため、トークンではなくトレーニーを対象として記録する）。案内の発行は会員詳細（S-0305）の「愛犬アンケートの案内を発行」だけで行う（トレーニー登録 S-0308 では発行しない。**2026-10 変更**）ため、発行は必ず `create_trainee_intake_survey_token` として記録される
+- **愛犬性格診断の案内**（2026-10 追加）：`create_trainee_personality_diagnosis_token`（発行）・`delete_trainee_personality_diagnosis_token`（取消）と、結果の削除 `delete_trainee_personality_diagnosis_result`、アドバイスの更新 `edit_trainee_personality_diagnosis_evaluation`・公開 `publish_trainee_personality_diagnosis_evaluation`・公開取消 `unpublish_trainee_personality_diagnosis_evaluation`（**2026-10-18 追加**）の `target_type` は `'Trainee'`、`target_id` はトレーニーの id とする（愛犬アンケートの案内と同じ。結果の id は記録しない）。（**2026-10-18 変更**：その前〔段階1 の②〕は、評価文の公開を `create_training_record` として記録していた。公開で記録を作らなくなったため、専用の種別にした）愛犬性格診断詳細（S-0313）を見たことは記録しない。お客様の愛犬性格診断の回答と、トレーナーが結果を見たこと（トレーニー詳細を見たことに含める）は記録しない
 - **お客様の愛犬アンケートの回答は記録しない**：アクセスログはトレーナーの操作の記録で、`access_logs.trainer_id` が NOT NULL のため（お客様の操作を入れる先がない）。回答の記録は D-1100 の `answered_at` が兼ねる
 
 ### 5-17. メディア種別

@@ -38,7 +38,7 @@ IP アドレス制限は、**トレーナー用サブドメイン（内部）の
 
 ### 2-3. LogAccess（操作履歴の記録）
 
-クライアント・トレーニング記録の参照・登録・更新・削除、トレーニー・計測値・契約・利用の登録・更新・削除、愛犬アンケート案内・愛犬性格診断の案内の発行・取消が成功したとき、操作者・操作種別・操作対象・IPアドレス・ユーザーエージェントを、トレーナー操作履歴（access_logs）に記録する。返事のステータスが 400 以上のとき（権限・IP 制限で断った 403、対象がない 404、状態が合わず断った 409、入力エラーの 422、処理の途中のエラーの 500 など。**2026-11 追加**）と、入力エラー・確認・断り・失敗でフラッシュ（`errors`・`usage_confirmation_warning`・`error`）を載せて戻ったときは、記録しない（要件定義書 6-8-9「記録しない送信」）。記録される操作種別は、DB設計書の access_logs テーブル定義を参照。
+クライアント・トレーニング記録の参照・登録・更新・削除、トレーニー・計測値・契約・利用の登録・更新・削除、愛犬アンケートの案内・愛犬性格診断の案内の発行・取消が成功したとき、操作者・操作種別・操作対象・IPアドレス・ユーザーエージェントを、トレーナー操作履歴（access_logs）に記録する。返事のステータスが 400 以上のとき（権限・IP 制限で断った 403、対象がない 404、状態が合わず断った 409、入力エラーの 422、処理の途中のエラーの 500 など。**2026-11 追加**）と、入力エラー・確認・断り・失敗でフラッシュ（`errors`・`usage_confirmation_warning`・`error`）を載せて戻ったときは、記録しない（要件定義書 6-8-9「記録しない送信」）。記録される操作種別は、DB設計書の access_logs テーブル定義を参照。
 
 なお、ログイン・ログアウトの記録は、このミドルウェアではなく、それぞれのエンドポイントの処理で行う。
 
@@ -82,18 +82,18 @@ IP アドレス制限は、**トレーナー用サブドメイン（内部）の
 | トレーニー管理 | S-0309 トレーニー詳細画面 | POST | `/trainees/{trainee}/measurements` | 計測値を登録する（ルート名 `trainee-measurements.store`）。送信元は S-0309 だけ（**2026-10 変更**）。成功後は S-0309 に戻す（下の「計測値エンドポイントのリダイレクト先」参照） | auth | 管理者、一般 |
 | トレーニー管理 | S-0309 トレーニー詳細画面 | PUT | `/trainee-measurements/{measurement}` | 計測値を更新する（ルート名 `trainee-measurements.update`）。**編集の送信元は現在 S-0309 のみ**だが、コントローラは将来 S-0305 からも呼ばれる可能性を考えて `return_to` を受け付ける（同上） | auth | 管理者、一般 |
 | トレーニー管理 | S-0309 トレーニー詳細画面 | DELETE | `/trainee-measurements/{measurement}` | 計測値を削除する（物理削除。ルート名 `trainee-measurements.destroy`）。**削除の送信元は現在 S-0309 のみ**だが、コントローラは将来 S-0305 からも呼ばれる可能性を考えて `return_to` を受け付ける（同上） | auth | 管理者、一般 |
-| トレーニー管理 | S-0305 会員詳細画面 | POST | `/trainees/{trainee}/intake-survey-tokens` | 愛犬アンケート案内を発行する（愛犬アンケート用 URL のトークンを 1 件作成する。ルート名 `trainee-intake-survey-tokens.store`。**2026-10 追加**）。成功後は S-0305 会員詳細画面にリダイレクトし、完了メッセージを出す（有効な案内がすでにあれば発行せず、メッセージも出さずに会員詳細に戻る。**2026-10-17 変更**。下の「愛犬アンケート案内エンドポイントのリダイレクト先」参照） | auth | 管理者、一般 |
+| トレーニー管理 | S-0305 会員詳細画面 | POST | `/trainees/{trainee}/intake-survey-tokens` | 愛犬アンケートの案内を発行する（愛犬アンケート用 URL のトークンを 1 件作成する。ルート名 `trainee-intake-survey-tokens.store`。**2026-10 追加**）。成功後は S-0305 会員詳細画面にリダイレクトし、完了メッセージを出す（有効な案内がすでにあれば発行せず、メッセージも出さずに会員詳細に戻る。**2026-10-17 変更**。下の「愛犬アンケートの案内エンドポイントのリダイレクト先」参照） | auth | 管理者、一般 |
 | トレーニー管理 | （発行の URL を GET で開いたとき） | GET | `/trainees/{trainee}/intake-survey-tokens` | 発行せずに S-0305 会員詳細画面にリダイレクトする（405 にしない。**2026-10-17 追加**。下の「発行の URL を GET で開いたとき」参照） | auth | 管理者、一般 |
-| トレーニー管理 | S-0305 会員詳細画面 | DELETE | `/trainees/{trainee}/intake-survey-tokens` | 愛犬アンケート案内を取り消す（未回答のトークンを物理削除する。ルート名 `trainee-intake-survey-tokens.destroy`。**2026-10 追加**）。リダイレクト先は発行と同じ | auth | 管理者、一般 |
-| トレーニー管理 | S-0311 愛犬アンケート案内画面 | GET | `/trainees/{trainee}/intake-survey-tokens/print` | 愛犬アンケート案内画面を表示する（ルート名 `trainee-intake-survey-tokens.print`。**2026-10 追加**） | auth | 管理者、一般 |
+| トレーニー管理 | S-0305 会員詳細画面 | DELETE | `/trainees/{trainee}/intake-survey-tokens` | 愛犬アンケートの案内を取り消す（未回答のトークンを物理削除する。ルート名 `trainee-intake-survey-tokens.destroy`。**2026-10 追加**）。リダイレクト先は発行と同じ | auth | 管理者、一般 |
+| トレーニー管理 | S-0311 愛犬アンケートの案内画面 | GET | `/trainees/{trainee}/intake-survey-tokens/print` | 愛犬アンケートの案内画面を表示する（ルート名 `trainee-intake-survey-tokens.print`。**2026-10 追加**） | auth | 管理者、一般 |
 | トレーニー管理 | S-0305 会員詳細画面 | POST | `/trainees/{trainee}/personality-diagnosis-tokens` | 愛犬性格診断の案内を発行する（愛犬性格診断用 URL のトークンを 1 件作成する。ルート名 `trainee-personality-diagnosis-tokens.store`。**2026-10 追加**）。成功後は S-0305 会員詳細画面にリダイレクトし、完了メッセージを出す（有効な案内がすでにあれば発行せず、メッセージも出さずに会員詳細に戻る。**2026-10-17 変更**） | auth | 管理者、一般 |
 | トレーニー管理 | （発行の URL を GET で開いたとき） | GET | `/trainees/{trainee}/personality-diagnosis-tokens` | 発行せずに S-0305 会員詳細画面にリダイレクトする（405 にしない。**2026-10-17 追加**。下の「発行の URL を GET で開いたとき」参照） | auth | 管理者、一般 |
 | トレーニー管理 | S-0305 会員詳細画面 | DELETE | `/trainees/{trainee}/personality-diagnosis-tokens` | 愛犬性格診断の案内を取り消す（未回答のトークンを物理削除する。ルート名 `trainee-personality-diagnosis-tokens.destroy`。**2026-10 追加**）。成功後は S-0305 に戻す | auth | 管理者、一般 |
-| トレーニー管理 | S-0312 愛犬性格診断案内画面 | GET | `/trainees/{trainee}/personality-diagnosis-tokens/print` | 愛犬性格診断案内画面を表示する（ルート名 `trainee-personality-diagnosis-tokens.print`。**2026-10 追加**） | auth | 管理者、一般 |
+| トレーニー管理 | S-0312 愛犬性格診断の案内画面 | GET | `/trainees/{trainee}/personality-diagnosis-tokens/print` | 愛犬性格診断の案内画面を表示する（ルート名 `trainee-personality-diagnosis-tokens.print`。**2026-10 追加**） | auth | 管理者、一般 |
 | トレーニー管理 | S-0305 会員詳細画面 | POST | `/trainees/{trainee}/combined-survey-tokens` | 愛犬アンケート＆愛犬性格診断の案内を発行する（2 つのトークンを作って結び付ける。ルート名 `trainee-combined-survey-tokens.store`。**2026-10-19 追加**） |
 | トレーニー管理 | （発行の URL を GET で開いたとき） | GET | `/trainees/{trainee}/combined-survey-tokens` | 発行せずに S-0305 会員詳細画面にリダイレクトする（**2026-10-19 追加**） |
 | トレーニー管理 | S-0305 会員詳細画面 | DELETE | `/trainees/{trainee}/combined-survey-tokens` | 愛犬アンケート＆愛犬性格診断の案内を取り消す（まだ答えていない分をまとめて物理削除。ルート名 `trainee-combined-survey-tokens.destroy`。**2026-10-19 追加**） |
-| トレーニー管理 | S-0314 愛犬アンケート＆愛犬性格診断案内画面 | GET | `/trainees/{trainee}/combined-survey-tokens/print` | 愛犬アンケート＆愛犬性格診断のご案内を表示する（ルート名 `trainee-combined-survey-tokens.print`。**2026-10-19 追加**） |
+| トレーニー管理 | S-0314 愛犬アンケート＆愛犬性格診断の案内画面 | GET | `/trainees/{trainee}/combined-survey-tokens/print` | 愛犬アンケート＆愛犬性格診断のご案内を表示する（ルート名 `trainee-combined-survey-tokens.print`。**2026-10-19 追加**） |
 | トレーニー管理 | S-0313 愛犬性格診断詳細画面 | GET | `/trainees/{trainee}/personality-diagnosis-results/{personalityDiagnosisResult}` | 愛犬性格診断の結果 1 件の詳細（タイプ・レーダーチャート・点数・50問の回答・アドバイス）を表示する（ルート名 `trainee-personality-diagnosis-results.show`。**2026-10-18 追加**） | auth | 管理者、一般 |
 | トレーニー管理 | S-0313 愛犬性格診断詳細画面 | PUT | `/trainees/{trainee}/personality-diagnosis-results/{personalityDiagnosisResult}` | アドバイスを保存する（ルート名 `trainee-personality-diagnosis-results.update`。公開済みでも保存できる〔空にはできない〕。**2026-10-18 変更**：その前は公開済みなら 409。**2026-10-18 追加**） | auth | 管理者、一般 |
 | トレーニー管理 | S-0313 愛犬性格診断詳細画面 | POST | `/trainees/{trainee}/personality-diagnosis-results/{personalityDiagnosisResult}/publish` | アドバイスを保存して公開する（公開した日時・トレーナーを入れる。トレーニング記録は作らない。ルート名 `trainee-personality-diagnosis-results.publish`。**2026-10-18 追加**。**2026-10-18 変更**：その前は評価文を本文にしたトレーニング記録を作っていた） | auth | 管理者、一般 |
@@ -221,9 +221,9 @@ IP アドレス制限は、**トレーナー用サブドメイン（内部）の
 
 **計測値エンドポイントのリダイレクト先**（**2026-10 変更**）：`POST /trainees/{trainee}/measurements` / `PUT /trainee-measurements/{measurement}` / `DELETE /trainee-measurements/{measurement}` の 3 メソッドは、成功後は**常に S-0309 トレーニー詳細画面**（`redirect()->route('trainees.show', $trainee)`）に戻す。計測値の登録・編集・削除はトレーニー詳細（S-0309）の計測値の欄だけで行うため（requirements.md 6-16-5）、送信元を判別する `return_to` は持たない（送られても使わない）。バリデーションエラー時は Laravel の `back()` で S-0309 に戻り、hidden `_trainee_id` で計測値モーダルを開き直す（screen-design.md S-0309「計測値モーダル」参照）。
 
-**愛犬アンケート案内エンドポイントのリダイレクト先**（**2026-10 変更**）：`DELETE /trainees/{trainee}/intake-survey-tokens`（取消）は、成功後は**常に S-0305 会員詳細画面**（`redirect()->route('clients.show', $trainee->client_id)`）に戻し、完了メッセージはフラッシュ `success`（画面の上端）で出す。`POST /trainees/{trainee}/intake-survey-tokens`（発行）も、成功後は S-0305 会員詳細画面に戻し、完了メッセージをフラッシュ `success` で出す（**2026-10-17 変更**：当初は S-0311 愛犬アンケート案内画面にリダイレクトし、完了メッセージは出さなかった。下の発行のエンドポイント参照）。愛犬アンケート案内の発行・表示・取消を会員詳細だけで行う形にしたため（requirements.md 6-16-8 備考「操作を会員詳細に寄せた理由」）、`return_to` は持たない（送られても使わない）。
+**愛犬アンケートの案内エンドポイントのリダイレクト先**（**2026-10 変更**）：`DELETE /trainees/{trainee}/intake-survey-tokens`（取消）は、成功後は**常に S-0305 会員詳細画面**（`redirect()->route('clients.show', $trainee->client_id)`）に戻し、完了メッセージはフラッシュ `success`（画面の上端）で出す。`POST /trainees/{trainee}/intake-survey-tokens`（発行）も、成功後は S-0305 会員詳細画面に戻し、完了メッセージをフラッシュ `success` で出す（**2026-10-17 変更**：当初は S-0311 愛犬アンケートの案内画面にリダイレクトし、完了メッセージは出さなかった。下の発行のエンドポイント参照）。愛犬アンケートの案内の発行・表示・取消を会員詳細だけで行う形にしたため（requirements.md 6-16-8 備考「操作を会員詳細に寄せた理由」）、`return_to` は持たない（送られても使わない）。
 
-**愛犬性格診断の案内エンドポイントのリダイレクト先**（**2026-10 追加**）：愛犬アンケート案内と同じ。`DELETE /trainees/{trainee}/personality-diagnosis-tokens`（取消）は成功後に S-0305 会員詳細画面に戻し、完了メッセージ「愛犬性格診断の案内を取り消しました。」をフラッシュ `success`（画面の上端）で出す。`POST /trainees/{trainee}/personality-diagnosis-tokens`（発行）も成功後に S-0305 会員詳細画面に戻し、完了メッセージ「{表示名}の愛犬性格診断の案内を発行しました。」をフラッシュ `success` で出す（**2026-10-17 変更**：当初は S-0312 愛犬性格診断案内画面にリダイレクトし、完了メッセージは出さなかった）。`return_to` は持たない。
+**愛犬性格診断の案内エンドポイントのリダイレクト先**（**2026-10 追加**）：愛犬アンケートの案内と同じ。`DELETE /trainees/{trainee}/personality-diagnosis-tokens`（取消）は成功後に S-0305 会員詳細画面に戻し、完了メッセージ「愛犬性格診断の案内を取り消しました。」をフラッシュ `success`（画面の上端）で出す。`POST /trainees/{trainee}/personality-diagnosis-tokens`（発行）も成功後に S-0305 会員詳細画面に戻し、完了メッセージ「{表示名}の愛犬性格診断の案内を発行しました。」をフラッシュ `success` で出す（**2026-10-17 変更**：当初は S-0312 愛犬性格診断の案内画面にリダイレクトし、完了メッセージは出さなかった）。`return_to` は持たない。
 
 **経緯：当初の `return_to`**（**2026-10 追加**。同じ 2026-10 に、操作を会員詳細に寄せたため廃止。経緯として残す）：当初は発行・取消を S-0305 と S-0309 の両方から行えるようにし、当時の計測値エンドポイントと同じく hidden `return_to`（`client` / `trainee` の 2 値、既定は `trainee`）で送信元を判別し、成功時のリダイレクト先を切り替えていた（当時の要件定義書 6-16-8・6-16-9「操作した画面に戻る」）。S-0309 に戻るときの完了メッセージは、愛犬アンケートの欄の中に出すための別のキー（`intake_survey_success`）で渡していた。
 
@@ -528,7 +528,7 @@ Laravelのセッション認証（Cookie + CSRF）で保護する。
 
 ###### GET /clients/{client}/email-registration-tokens（発行の URL を GET で開いたとき）
 
-**2026-10-17 追加**。マイページ登録の案内・愛犬アンケート案内・愛犬性格診断の案内の 3 つの発行の URL で共通の扱い。
+**2026-10-17 追加**。マイページ登録の案内・愛犬アンケートの案内・愛犬性格診断の案内の 3 つの発行の URL で共通の扱い。
 
 | 発行の URL | GET で開いたときのリダイレクト先 |
 |---|---|
@@ -2134,7 +2134,7 @@ POST /training-records に以下を追加する。
 
 **2026-10-19 変更**：2026-10-19 のユーザーレビューで、名前を「受付アンケート」から「愛犬アンケート」にした（画面・メール・文面など、人の目に触れるものすべて。トレーナー側・会員側とも）。名前は `lang/ja/messages.php` の 1 か所（`intake_survey_name`。愛犬性格診断の `personality_diagnosis_name` と同じ置き方）に置き、画面・文面はそこから出す。URL（`intake-survey`）・ルート名・クラス名・テーブル名・列名・操作の記録のキーは変えない。中身の見出し「暮らしの様子」も変えない。この設計書の「愛犬アンケート」は、2026-10-19 より前は「受付アンケート」と書いていたもの。
 
-お客様がトレーナーから受け取った愛犬アンケート案内（愛犬アンケート用 URL）からアクセスする、認証不要の公開画面（**2026-10 追加**、requirements.md 6-15-17）。ログインはさせない（client guard に触らない）。マイページのアカウントを開設していなくても使える。
+お客様がトレーナーから受け取った愛犬アンケートの案内（愛犬アンケート用 URL）からアクセスする、認証不要の公開画面（**2026-10 追加**、requirements.md 6-15-17）。ログインはさせない（client guard に触らない）。マイページのアカウントを開設していなくても使える。
 
 **ルートの定義順**：`GET /client-portal/intake-survey/thanks`（S-1414）を `{token}` のルートより**先に**定義する（パスワード再設定の申し込みルートと同じ扱い。`thanks` がトークンとして解釈されないようにするため）。
 
@@ -2393,7 +2393,7 @@ POST /training-records に以下を追加する。
 
 ###### POST /clients/{client}/trainees（登録）・PUT /trainees/{trainee}（更新）
 
-**概要**: トレーニーを登録・更新する。**2026-10 変更**：名前を任意にし、誕生日を年・月・日の 3 項目に分け、去勢・避妊を加えた。登録では愛犬アンケート案内の発行を選べる。
+**概要**: トレーニーを登録・更新する。**2026-10 変更**：名前を任意にし、誕生日を年・月・日の 3 項目に分け、去勢・避妊を加えた。登録では愛犬アンケートの案内の発行を選べる。
 
 **リクエスト**:
 
@@ -2411,7 +2411,7 @@ POST /training-records に以下を追加する。
 - 同じルールを、入力中の年齢表示（JS）でも使う（requirements.md 6-16「年齢の表示規則」）
 
 **処理**:
-- 登録では愛犬アンケート案内を発行しない（**2026-10 変更**。案内の発行は S-0305 の［愛犬アンケートの案内を発行］〔`POST /trainees/{trainee}/intake-survey-tokens`〕だけで行う。requirements.md 6-16-1）。ほかのパラメータ（以前の `issue_intake_survey`、**2026-10 になくした備考の `note`** など）が送られてきても使わない
+- 登録では愛犬アンケートの案内を発行しない（**2026-10 変更**。案内の発行は S-0305 の［愛犬アンケートの案内を発行］〔`POST /trainees/{trainee}/intake-survey-tokens`〕だけで行う。requirements.md 6-16-1）。ほかのパラメータ（以前の `issue_intake_survey`、**2026-10 になくした備考の `note`** など）が送られてきても使わない
 
 **レスポンス**:
 - 登録成功：`redirect('/clients/{client}')`（S-0305）。完了メッセージは「トレーニーを登録しました。」
@@ -2467,9 +2467,9 @@ POST /training-records に以下を追加する。
 
 ###### POST /trainees/{trainee}/intake-survey-tokens
 
-**概要**: 愛犬アンケート案内を発行する（愛犬アンケート用 URL のトークンを 1 件作成する。requirements.md 6-16-8）。
+**概要**: 愛犬アンケートの案内を発行する（愛犬アンケート用 URL のトークンを 1 件作成する。requirements.md 6-16-8）。
 
-**リクエスト**: パラメータなし（**2026-10 変更**：当初は `return_to` を受け取っていた。§3 の「愛犬アンケート案内エンドポイントのリダイレクト先」参照）
+**リクエスト**: パラメータなし（**2026-10 変更**：当初は `return_to` を受け取っていた。§3 の「愛犬アンケートの案内エンドポイントのリダイレクト先」参照）
 
 **処理**:
 - 以下を 1 つのトランザクションで実行する
@@ -2488,7 +2488,7 @@ POST /training-records に以下を追加する。
 
 ###### DELETE /trainees/{trainee}/intake-survey-tokens
 
-**概要**: 愛犬アンケート案内を取り消す（requirements.md 6-16-9）。対象トレーニーの未回答のトークンを物理削除する。
+**概要**: 愛犬アンケートの案内を取り消す（requirements.md 6-16-9）。対象トレーニーの未回答のトークンを物理削除する。
 
 **パス選定の理由**: 発行と同じリソース URL に対する DELETE とする（マイページ登録の案内の `DELETE /clients/{client}/email-registration-tokens` と同じ考え方）。
 
@@ -2503,7 +2503,7 @@ POST /training-records に以下を追加する。
 **レスポンス**:
 - 成功：S-0305 へリダイレクトし、フラッシュ `success` に「愛犬アンケートの案内を取り消しました。」（発行と同じ。**2026-10 変更**：当初は `return_to` に従っていた）
 - 状態が「回答待ち」でない：409
-- 押下時に確認モーダルを挟む（screen-design.md「愛犬アンケート案内の取消モーダル」）
+- 押下時に確認モーダルを挟む（screen-design.md「愛犬アンケートの案内の取消モーダル」）
 
 
 ###### GET /trainees/{trainee}/intake-survey-tokens/print
@@ -2518,13 +2518,13 @@ POST /training-records に以下を追加する。
 
 **レスポンス**:
 - 有効なトークンあり：view（`layouts.print` を使う。S-0307 と同じ構え）
-- 有効なトークンなし（回答済み・取消済み・未発行のいずれでも）：同じ view で「有効な愛犬アンケート案内がありません。」を出す。QR・URL・コピー文面は出さない
+- 有効なトークンなし（回答済み・取消済み・未発行のいずれでも）：同じ view で「有効な愛犬アンケートの案内がありません。」を出す。QR・URL・コピー文面は出さない
 
 ###### POST /trainees/{trainee}/personality-diagnosis-tokens
 
 **2026-10-19 変更（単独の愛犬性格診断の案内は新しく発行しない）**：2026-10-19 のユーザーレビューで、トレーナーさんの元の仕組み（Google フォーム）は基本情報・50 問・自由記述の質問 4 問を毎回まとめて答えてもらう作りのため、愛犬性格診断をするときは改めて愛犬アンケート（基本情報）も答えてもらうことにした（去勢・避妊などの基本情報が診断のたびに新しくなる。愛犬アンケートの画面は今のトレーニーの情報が入った状態で開くので、お客様の手間はあまり増えない。トレーナーさんが「どちらを送るか」で迷わない）（requirements.md 6-16-11）。このエンドポイントは残すが、**案内を作らない**。送られてきたら（モーダル S-0305-M08 を通らずに送られたときも）、何も作らずに `redirect()->route('clients.show', $trainee->client_id)` で S-0305 に戻り、フラッシュ `error` にエラーの知らせ「愛犬性格診断だけの案内は、新しく発行できません。「愛犬アンケート＆愛犬性格診断」の案内を発行してください。」を載せる（今の「すでに案内中の案内があります。」と同じ出し方）。`with_mypage_registration` も使わない（マイページ登録の案内も作らない）。アクセスログには記録しない（何も発行しないため。今までの記録 `create_trainee_personality_diagnosis_token` は残る）。新しく発行できるのは `POST /trainees/{trainee}/intake-survey-tokens`（愛犬アンケート）と `POST /trainees/{trainee}/combined-survey-tokens`（愛犬アンケート＆愛犬性格診断）の 2 つ。取消（`DELETE`）・ご案内の画面（`GET …/print`）・GET で開かれたときの会員詳細への移動は今のまま。以下の「処理」「レスポンス」は、それまでの作り（経緯）
 
-**概要**: 愛犬性格診断の案内を発行する（愛犬性格診断用 URL のトークンを 1 件作成する。requirements.md 6-16-11。**2026-10 追加**）。**愛犬アンケート案内の発行（`POST /trainees/{trainee}/intake-survey-tokens`）と同じ作り**で、違いは「回答があっても発行できる」こと。
+**概要**: 愛犬性格診断の案内を発行する（愛犬性格診断用 URL のトークンを 1 件作成する。requirements.md 6-16-11。**2026-10 追加**）。**愛犬アンケートの案内の発行（`POST /trainees/{trainee}/intake-survey-tokens`）と同じ作り**で、違いは「回答があっても発行できる」こと。
 
 **リクエスト**: パラメータなし
 
@@ -2536,7 +2536,7 @@ POST /training-records に以下を追加する。
 - **前の結果（`trainee_personality_diagnosis_results`）の有無は見ない**（何回でも受けられるため。**2026-10-19 変更**：愛犬アンケートも、回答の有無を見なくなった〔その前は「回答済みなら 409」〕）
 
 **レスポンス**:
-- 成功：`redirect()->route('clients.show', $trainee->client_id)`（S-0305。**2026-10-17 変更**：当初は S-0312 を開き、完了メッセージは載せなかった）。完了メッセージ「{表示名}の愛犬性格診断の案内を発行しました。」をフラッシュ `success` に載せる（愛犬アンケート案内と同じ）
+- 成功：`redirect()->route('clients.show', $trainee->client_id)`（S-0305。**2026-10-17 変更**：当初は S-0312 を開き、完了メッセージは載せなかった）。完了メッセージ「{表示名}の愛犬性格診断の案内を発行しました。」をフラッシュ `success` に載せる（愛犬アンケートの案内と同じ）
 - 有効な案内がすでにある（二重送信・古い画面から押し直したなど）、または愛犬アンケートの有効な案内がある（**2026-10-19 追加**：トレーニーごとに出しておける案内は 2 つの種類を合わせて 1 つまで）：新しく発行せず S-0305 に戻り、エラーの知らせ「{表示名}には、すでに案内中の案内があります。」を出す（愛犬アンケートの発行と同じ。**2026-10-19 変更**：その前は完了メッセージも載せずに戻るだけ）
 
 ###### DELETE /trainees/{trainee}/personality-diagnosis-tokens
