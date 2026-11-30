@@ -18,13 +18,15 @@ use Tests\TestCase;
  * 本番で音声記録のある会員の削除が外部キーに断られて 500 になった事例の再発防止）。
  *
  * 要件定義書 6-3-5・画面設計書 S-0305・API 設計書 DELETE /clients/{id} が
- * 定める「削除できない条件（トレーニング記録・トレーニー・契約・利用・音声記録）」と、
+ * 定める「削除できない条件（利用・契約・トレーニング記録・音声記録・トレーニー）」と、
  * 画面の確かめをすり抜けて DB の外部キーに断られた場合の最後の守りを確かめる。
  *
  * テスト用 SQLite ではマイグレーション（MySQL 専用の CHECK 制約）が通らないため、
  * 既存の CreatesRecordingTables と同じく検証に必要な列だけでテーブルを作る。
  *
- * 2026-11 変更：トレーニー（空のトレーニーも含む）・契約・利用が 1 件でもあれば止め、文言にはあるものを挙げる。
+ * 2026-11 変更：トレーニー（空のトレーニーも含む）・契約・利用が 1 件でもあれば止める。
+ * 判定の順は 利用 → 契約 → トレーニング記録 → 音声記録 → トレーニー で、最初に当てはまったもの 1 つの文言だけを出す
+ * （その前は トレーニング記録 → トレーニー・契約・利用 → 音声記録 の順で、トレーニー・契約・利用は 1 つの文言にまとめていた）。
  * 会員の削除で、ほかのものを一緒に消すことはない。その前（2026-10-18〜）は、空のトレーニーだけなら会員と一緒に消し、
  * 契約・利用は外部キーの CASCADE で一緒に消えていた。
  */
@@ -204,21 +206,23 @@ class ClientDeleteConstraintTest extends TestCase
         $this->assertSame(1, DB::table('client_usages')->where('client_id', $client->id)->count(), '利用は消えていない');
     }
 
-    public function test_トレーニー契約利用が全部あれば3つをこの順に挙げる(): void
+    // ---- 判定の順（利用 → 契約 → トレーニング記録 → 音声記録 → トレーニー。2026-11 変更） ----
+    // 当てはまるものが複数あっても、先に当てはまったもの 1 つだけの文言を出す（まとめた文言は出さない）
+
+    public function test_全部あれば利用の文言だけが出る(): void
     {
         $client = $this->makeClient();
         $this->insertUsage($client, $this->insertContract($client));
+        DB::table('training_records')->insert(['client_id' => $client->id]);
+        DB::table('audio_records')->insert(['client_id' => $client->id]);
         DB::table('trainees')->insert(['client_id' => $client->id]);
 
         $response = app(ClientController::class)->destroy($client);
 
-        $this->assertSame(
-            'この会員にはトレーニー・契約・利用が登録されているため削除できません。',
-            $response->getSession()->get('error')
-        );
+        $this->assertSame('この会員には利用が登録されているため削除できません。', $response->getSession()->get('error'));
     }
 
-    public function test_あるものだけを挙げる_トレーニーと利用(): void
+    public function test_利用とトレーニーがあれば利用の文言(): void
     {
         $client = $this->makeClient();
         DB::table('trainees')->insert(['client_id' => $client->id]);
@@ -226,10 +230,54 @@ class ClientDeleteConstraintTest extends TestCase
 
         $response = app(ClientController::class)->destroy($client);
 
-        $this->assertSame(
-            'この会員にはトレーニー・利用が登録されているため削除できません。',
-            $response->getSession()->get('error')
-        );
+        $this->assertSame('この会員には利用が登録されているため削除できません。', $response->getSession()->get('error'));
+    }
+
+    public function test_契約とトレーニング記録があれば契約の文言(): void
+    {
+        $client = $this->makeClient();
+        $this->insertContract($client);
+        DB::table('training_records')->insert(['client_id' => $client->id]);
+
+        $response = app(ClientController::class)->destroy($client);
+
+        $this->assertSame('この会員には契約が登録されているため削除できません。', $response->getSession()->get('error'));
+    }
+
+    public function test_トレーニング記録と音声記録とトレーニーがあればトレーニング記録の文言(): void
+    {
+        $client = $this->makeClient();
+        DB::table('training_records')->insert(['client_id' => $client->id]);
+        DB::table('audio_records')->insert(['client_id' => $client->id]);
+        DB::table('trainees')->insert(['client_id' => $client->id]);
+
+        $response = app(ClientController::class)->destroy($client);
+
+        $this->assertSame('この会員にはトレーニング記録が登録されているため削除できません。', $response->getSession()->get('error'));
+        $this->assertSame(1, DB::table('trainees')->where('client_id', $client->id)->count(), 'トレーニーは消えていない');
+    }
+
+    public function test_音声記録とトレーニーだけがあれば音声記録の文言(): void
+    {
+        $client = $this->makeClient();
+        DB::table('audio_records')->insert(['client_id' => $client->id]);
+        DB::table('trainees')->insert(['client_id' => $client->id, 'name' => 'ポチ']);
+
+        $response = app(ClientController::class)->destroy($client);
+
+        $this->assertSame('この会員には音声記録が登録されているため削除できません。', $response->getSession()->get('error'));
+    }
+
+    public function test_判定はモデルの1か所にまとまっていて_なければnull(): void
+    {
+        $client = $this->makeClient();
+        $this->assertNull($client->deletionBlockedMessage());
+
+        DB::table('trainees')->insert(['client_id' => $client->id]);
+        $this->assertSame('この会員にはトレーニーが登録されているため削除できません。', $client->deletionBlockedMessage());
+
+        $this->insertContract($client);
+        $this->assertSame('この会員には契約が登録されているため削除できません。', $client->deletionBlockedMessage());
     }
 
     public function test_ほかの会員のトレーニー契約利用は判定に入れない(): void
@@ -246,30 +294,6 @@ class ClientDeleteConstraintTest extends TestCase
         $this->assertSame(1, DB::table('trainees')->where('client_id', $other->id)->count());
         $this->assertSame(1, DB::table('client_contracts')->where('client_id', $other->id)->count());
         $this->assertSame(1, DB::table('client_usages')->where('client_id', $other->id)->count());
-    }
-
-    public function test_トレーニング記録があればトレーニング記録の文言が先(): void
-    {
-        $client = $this->makeClient();
-        DB::table('trainees')->insert(['client_id' => $client->id]);
-        $this->insertContract($client);
-        DB::table('training_records')->insert(['client_id' => $client->id]);
-
-        $response = app(ClientController::class)->destroy($client);
-
-        $this->assertSame('この会員にはトレーニング記録が登録されているため削除できません。', $response->getSession()->get('error'));
-        $this->assertSame(1, DB::table('trainees')->where('client_id', $client->id)->count());
-    }
-
-    public function test_トレーニー契約利用があれば音声記録より先に挙げる(): void
-    {
-        $client = $this->makeClient();
-        $this->insertContract($client);
-        DB::table('audio_records')->insert(['client_id' => $client->id]);
-
-        $response = app(ClientController::class)->destroy($client);
-
-        $this->assertSame('この会員には契約が登録されているため削除できません。', $response->getSession()->get('error'));
     }
 
     public function test_どれも登録されていない会員は削除できて会員一覧に戻る(): void
@@ -338,17 +362,15 @@ class ClientDeleteConstraintTest extends TestCase
 
     // ---- 画面側の確かめ ----
 
-    public function test_会員詳細画面のJSに音声記録の削除拒否が入っている(): void
+    public function test_会員詳細画面のJSはサーバーと同じ文言の変数1つで止める(): void
     {
+        // 2026-11 変更：その前はトレーニング記録・音声記録の判定を Blade にも書いていた（@if / @elseif の連なり）
         $blade = file_get_contents(resource_path('views/clients/show.blade.php'));
-        $this->assertStringContainsString('audioRecords->count() > 0', $blade);
-        $this->assertStringContainsString(
-            '音声記録が登録されているため削除できません',
-            $blade
-        );
-        // 既存の条件もそのまま残っていること（トレーニー・契約・利用は、サーバーと同じメソッドの文言で止める。2026-11 変更）
-        $this->assertStringContainsString('trainingRecords->count() > 0', $blade);
-        $this->assertStringContainsString('$traineeContractUsageDeletionBlockedMessage !== null', $blade);
+        $this->assertStringContainsString('@if($deletionBlockedMessage !== null)', $blade);
+        $this->assertStringContainsString("alert('{{ \$deletionBlockedMessage }}');", $blade);
+        $this->assertStringNotContainsString('trainingRecords->count() > 0', $blade);
+        $this->assertStringNotContainsString('audioRecords->count() > 0', $blade);
+        $this->assertStringNotContainsString('traineeContractUsageDeletionBlockedMessage', $blade);
         $this->assertStringNotContainsString('hasNonBlankTrainees', $blade);
     }
 }

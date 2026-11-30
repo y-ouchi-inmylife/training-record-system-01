@@ -1370,7 +1370,7 @@ class ClientCountRenderingTest extends TestCase
         $this->assertStringNotContainsString('confirm(', $script);
     }
 
-    public function test_削除の確認_契約と利用があれば挙げて止める(): void
+    public function test_削除の確認_契約と利用があれば利用の文言で止める(): void
     {
         $this->fakeMediaDisk();
         $client = $this->makeClient('0001', '山田');
@@ -1382,7 +1382,8 @@ class ClientCountRenderingTest extends TestCase
 
         $script = $this->confirmDeleteScript($client);
 
-        $this->assertStringContainsString("alert('この会員には契約・利用が登録されているため削除できません。'); return false;", $script);
+        // 判定の順は 利用 → 契約 → …。先に当てはまった利用の文言だけを出す（2026-11 変更：その前は「契約・利用」とまとめていた）
+        $this->assertStringContainsString("alert('この会員には利用が登録されているため削除できません。'); return false;", $script);
         $this->assertStringNotContainsString('confirm(', $script);
     }
 

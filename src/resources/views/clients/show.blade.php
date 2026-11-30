@@ -250,16 +250,11 @@
                 </form>
                 <script>
                 function confirmDelete() {
-                    @if($client->trainingRecords->count() > 0)
-                        alert('この会員にはトレーニング記録が登録されているため削除できません。');
-                        return false;
-                    @elseif($traineeContractUsageDeletionBlockedMessage !== null)
-                        {{-- トレーニー（空のトレーニーも含む）・契約・利用のどれかがあれば止める。文言には、あるものを挙げる
-                             （2026-11 変更。判定と文言は ClientController::destroy と同じ Client::traineeContractUsageDeletionBlockedMessage） --}}
-                        alert('{{ $traineeContractUsageDeletionBlockedMessage }}');
-                        return false;
-                    @elseif($client->audioRecords->count() > 0)
-                        alert('この会員には音声記録が登録されているため削除できません。');
+                    @if($deletionBlockedMessage !== null)
+                        {{-- 利用・契約・トレーニング記録・音声記録・トレーニーのどれかがあれば止める。文言は最初に当てはまったもの 1 つ
+                             （判定と文言は ClientController::destroy と同じ Client::deletionBlockedMessage。設計書 6-3-5。
+                             2026-11 変更：その前はトレーニング記録・音声記録の判定をここにも書いていた） --}}
+                        alert('{{ $deletionBlockedMessage }}');
                         return false;
                     @else
                         return confirm('この会員を削除しますか？');

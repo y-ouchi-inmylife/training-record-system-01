@@ -269,13 +269,14 @@ class ClientController extends Controller
             'confirmationWarning' => $usageConfirmationWarning,
         ];
 
-        // 会員の削除を断る「トレーニー・契約・利用」の文言（2026-11 追加。設計書 S-0305［削除］）。
+        // 会員の削除を断る文言（なければ null。設計書 S-0305［削除］・要件定義書 6-3-5）。
         // 削除ボタンは管理者だけに出すので、管理者のときだけ求める。判定は destroy と同じメソッド
-        $traineeContractUsageDeletionBlockedMessage = auth()->user()->isAdmin()
-            ? $client->traineeContractUsageDeletionBlockedMessage()
+        // （2026-11 変更：利用・契約・トレーニング記録・音声記録・トレーニーの判定を Client::deletionBlockedMessage にまとめた）
+        $deletionBlockedMessage = auth()->user()->isAdmin()
+            ? $client->deletionBlockedMessage()
             : null;
 
-        return view('clients.show', compact('client', 'trainers', 'ticket', 'googleCalendarUrls', 'openModal', 'timeline', 'contractDefaultExpiresOn', 'usageForm', 'traineeContractUsageDeletionBlockedMessage'));
+        return view('clients.show', compact('client', 'trainers', 'ticket', 'googleCalendarUrls', 'openModal', 'timeline', 'contractDefaultExpiresOn', 'usageForm', 'deletionBlockedMessage'));
     }
 
     /**
@@ -319,30 +320,15 @@ class ClientController extends Controller
             abort(403, '管理者のみ削除できます。');
         }
 
-        // トレーニング記録が存在する場合は削除不可
-        if ($client->trainingRecords()->exists()) {
-            return redirect()
-                ->route('clients.show', $client)
-                ->with('error', 'この会員にはトレーニング記録が登録されているため削除できません。');
-        }
-
-        // トレーニー（空のトレーニーも含む）・契約・利用のどれかが登録されている場合も削除不可（設計書 6-3-5）。
-        // 文言には、登録されているものを挙げる（Client::traineeContractUsageDeletionBlockedMessage）。
-        // 2026-11 変更：その前は空でないトレーニーだけを見て、空のトレーニーは一緒に消し、契約・利用は CASCADE で一緒に消えていた
-        $blockedMessage = $client->traineeContractUsageDeletionBlockedMessage();
+        // 利用・契約・トレーニング記録・音声記録・トレーニー（空のトレーニーも含む）のどれかが登録されている会員は削除不可。
+        // この順に調べ、最初に当てはまったもの 1 つの文言で断る（Client::deletionBlockedMessage。設計書 6-3-5）。
+        // 音声記録は audio_records.client_id が ON DELETE RESTRICT で、文字起こし・要約も残っているため止める（2026-10 追加）。
+        // 2026-11 変更：判定の順を変え、トレーニー・契約・利用をまとめた文言をやめた。判定は会員詳細の削除の確かめと 1 か所にまとめた
+        $blockedMessage = $client->deletionBlockedMessage();
         if ($blockedMessage !== null) {
             return redirect()
                 ->route('clients.show', $client)
                 ->with('error', $blockedMessage);
-        }
-
-        // 音声記録が登録されている場合も削除不可（2026-10 追加。
-        // audio_records.client_id は ON DELETE RESTRICT で、文字起こし・要約も残っているため、
-        // 会員と一緒に消すより止めるほうが安全。詳細は requirements.md 6-3-5 参照）
-        if ($client->audioRecords()->exists()) {
-            return redirect()
-                ->route('clients.show', $client)
-                ->with('error', 'この会員には音声記録が登録されているため削除できません。');
         }
 
         try {

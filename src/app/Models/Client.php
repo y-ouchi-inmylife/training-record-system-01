@@ -244,27 +244,35 @@ class Client extends Authenticatable
     }
 
     /**
-     * 会員の削除を断る「トレーニー・契約・利用」の文言（2026-11 追加。要件定義書 6-3-5）。
+     * 会員の削除を断る文言（要件定義書 6-3-5）。
      *
-     * トレーニー（空のトレーニーも含む）・契約・利用のうち、1 件でも登録されているものを「・」でつないで
-     * 「この会員には○○が登録されているため削除できません。」を返す。どれもなければ null。
+     * 利用 → 契約 → トレーニング記録 → 音声記録 → トレーニー（空のトレーニーも含む）の順に調べ、
+     * 最初に当てはまったもの 1 つの「この会員には○○が登録されているため削除できません。」を返す。どれもなければ null。
+     * 利用を残したままトレーニーや契約を先に消すと、利用のひも付きが外れる（トレーニーなし・未割り当てになる）ため、
+     * 利用をトレーニー・契約より先に調べる。
      * 判定はこの 1 か所にまとめ、ClientController::destroy と会員詳細（S-0305）の削除の確かめの両方で使う。
-     * 2026-11 変更：その前は空でないトレーニーだけを見て（hasNonBlankTrainees）、空のトレーニーは会員と一緒に消し、
-     * 契約・利用は外部キーの CASCADE で一緒に消えていた
+     * 2026-11 変更：その前は トレーニング記録 → トレーニー・契約・利用 → 音声記録 の順で、
+     * トレーニー・契約・利用は登録されているものを「・」でつないだ 1 つの文言にまとめていた
+     * （その判定は traineeContractUsageDeletionBlockedMessage で、トレーニング記録・音声記録はコントローラと Blade に別に書いていた）
      */
-    public function traineeContractUsageDeletionBlockedMessage(): ?string
+    public function deletionBlockedMessage(): ?string
     {
-        $labels = array_keys(array_filter([
-            'トレーニー' => $this->trainees()->exists(),
-            '契約' => $this->contracts()->exists(),
-            '利用' => $this->usages()->exists(),
-        ]));
+        // 判定は上から順に行い、最初に当てはまったところで止める（後ろのクエリは流さない）
+        $checks = [
+            '利用' => fn () => $this->usages()->exists(),
+            '契約' => fn () => $this->contracts()->exists(),
+            'トレーニング記録' => fn () => $this->trainingRecords()->exists(),
+            '音声記録' => fn () => $this->audioRecords()->exists(),
+            'トレーニー' => fn () => $this->trainees()->exists(),
+        ];
 
-        if ($labels === []) {
-            return null;
+        foreach ($checks as $label => $check) {
+            if ($check()) {
+                return 'この会員には'.$label.'が登録されているため削除できません。';
+            }
         }
 
-        return 'この会員には'.implode('・', $labels).'が登録されているため削除できません。';
+        return null;
     }
 
     /**
