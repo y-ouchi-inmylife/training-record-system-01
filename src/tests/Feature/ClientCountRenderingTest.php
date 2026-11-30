@@ -1833,8 +1833,8 @@ class ClientCountRenderingTest extends TestCase
         $this->assertSame(0, preg_match('/>\s*登録案内を(発行|表示|取消)\s*</u', $buttons));
         $this->assertStringNotContainsString('マイページ登録の案内を発行', $buttons);
         // 取消の確認（M03）の文言は今までどおり
-        $this->assertMatchesRegularExpression('/<h5 class="modal-title" id="tokenCancellationModalLabel">\s*マイページ登録案内の取消\s*<\/h5>/u', $html);
-        $this->assertStringContainsString('発行済みのマイページ登録案内が使えなくなります。<br>', $html);
+        $this->assertMatchesRegularExpression('/<h5 class="modal-title" id="tokenCancellationModalLabel">\s*マイページ登録の案内の取消\s*<\/h5>/u', $html);
+        $this->assertStringContainsString('発行済みのマイページ登録の案内が使えなくなります。<br>', $html);
         $this->assertStringContainsString('すでにお渡しした案内からは登録できなくなります。', $html);
     }
 

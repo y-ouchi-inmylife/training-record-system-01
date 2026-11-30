@@ -22,12 +22,12 @@
         @include('invitations._panels', [
             'copyText' => $copyText,
             'url' => $url,
-            'qrLabel' => 'マイページ登録案内の QR コード',
+            'qrLabel' => 'マイページ登録の案内の QR コード',
         ])
     @else
         {{-- 有効な URL なし。「ない」ことは本文の 1 行目（太字）で伝える（見出しにはしない） --}}
         <p class="invitation-empty">
-            <strong>発行済みのマイページ登録案内がありません</strong><br>
+            <strong>発行済みのマイページ登録の案内がありません</strong><br>
             会員詳細画面から発行してください。
         </p>
     @endif

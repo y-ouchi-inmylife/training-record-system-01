@@ -149,7 +149,7 @@ class ClientEmailRegistrationExpiryTest extends TestCase
         $this->assertNull(Client::query()->withStatusData()->sole()->has_active_email_reg_token);
         $this->assertNull(Client::query()->sole()->loadStatusData()->has_active_email_reg_token);
         $this->get(route('client-email-registration-tokens.print', $this->client))->assertOk()
-            ->assertSee('発行済みのマイページ登録案内がありません');
+            ->assertSee('発行済みのマイページ登録の案内がありません');
     }
 
     public function test_すでに発行した3日の期限の案内は期限を変えない(): void

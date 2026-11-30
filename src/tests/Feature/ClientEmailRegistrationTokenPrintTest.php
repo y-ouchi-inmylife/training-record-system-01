@@ -130,7 +130,7 @@ class ClientEmailRegistrationTokenPrintTest extends TestCase
         $this->assertStringNotContainsString('>文面をコピー<', $html);
         $this->assertMatchesRegularExpression('/<div class="card-header invitation-panel-header d-flex align-items-center">\\s*<h2 class="h6 mb-0" id="invitation-qr-heading">QR コード<\\/h2>/u', $html);
         // QR コード（中身は URL）・お客様向けの一文・有効期限（曜日つき）
-        $this->assertStringContainsString('<canvas data-qr-url="'.$url.'" data-qr-size="280" aria-label="マイページ登録案内の QR コード"></canvas>', $html);
+        $this->assertStringContainsString('<canvas data-qr-url="'.$url.'" data-qr-size="280" aria-label="マイページ登録の案内の QR コード"></canvas>', $html);
         // QR コードの欄は見出し「QR コード」と QR コードだけ（2026-10-18 変更：その前は見出し「その場で読み取ってもらう」と、
         // 下にお客様向けの一文・有効期限〔または 1 回かぎりの文〕。QR コードはメール・LINE に添付することもあり、説明は過剰なため）
         $qr = $this->qrPanel($html);
@@ -214,7 +214,7 @@ class ClientEmailRegistrationTokenPrintTest extends TestCase
         $html = $this->printPage();
 
         // 「ない」ことは本文の 1 行目（太字）で伝える。見出しは帯だけ（2026-10 変更）
-        $this->assertStringContainsString('<strong>発行済みのマイページ登録案内がありません</strong>', $html);
+        $this->assertStringContainsString('<strong>発行済みのマイページ登録の案内がありません</strong>', $html);
         $this->assertStringContainsString('会員詳細画面から発行してください。', $html);
         $this->assertStringNotContainsString('data-qr-url', $html);
         $this->assertStringNotContainsString('data-invitation-message', $html);
@@ -229,11 +229,11 @@ class ClientEmailRegistrationTokenPrintTest extends TestCase
     public function test_期限切れや使用済みの案内は有効な案内として扱わない(): void
     {
         $this->issueToken('2026-10-13 10:00:00');
-        $this->assertStringContainsString('発行済みのマイページ登録案内がありません', $this->printPage());
+        $this->assertStringContainsString('発行済みのマイページ登録の案内がありません', $this->printPage());
 
         DB::table('client_email_registration_tokens')->delete();
         $this->issueToken('2026-10-17 10:00:00', isUsed: true);
-        $this->assertStringContainsString('発行済みのマイページ登録案内がありません', $this->printPage());
+        $this->assertStringContainsString('発行済みのマイページ登録の案内がありません', $this->printPage());
     }
 
     public function test_マイページ登録のご案内の青の帯を見出しにしアイコンは読み上げない(): void

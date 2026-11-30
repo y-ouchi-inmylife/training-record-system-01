@@ -109,7 +109,7 @@ class ClientEmailRegistrationTokenController extends Controller
 
         return redirect()
             ->route('clients.show', $client)
-            ->with('success', 'マイページ登録案内を取り消しました。');
+            ->with('success', 'マイページ登録の案内を取り消しました。');
     }
 
     /**
