@@ -1775,7 +1775,7 @@ class ClientCountRenderingTest extends TestCase
         $this->assertStringContainsString('data-intake-survey-trainee-id="'.$b.'"', $html);
     }
 
-    // ---- マイページ登録案内のボタン（3 段目のメールアドレス列。2026-10 変更） ----
+    // ---- マイページ登録の案内のボタン（3 段目のメールアドレス列。2026-10 変更） ----
 
     /**
      * 3 段目のメールアドレス列の状態別ボタンのラッパー（バッジの右）を取り出す。
@@ -2080,7 +2080,7 @@ class ClientCountRenderingTest extends TestCase
         $client = $this->makeClient('0001', '山田');
         $traineeId = $this->trainee($client, 'ポチ');
         // 2026-10-17 変更：発行のあとは案内の画面を開かず、会員詳細（ページの上）に戻る。
-        // マイページ登録案内の発行のリダイレクトと完了メッセージは ClientEmailRegistrationTokenStoreTest で確かめる
+        // マイページ登録の案内の発行のリダイレクトと完了メッセージは ClientEmailRegistrationTokenStoreTest で確かめる
         // （このテストの表はトークンの列を持たないため）。出し方はトレーニーの案内と同じ session('success')
         // トレーニーごとに出しておける案内は 1 つまで（2026-10-19 変更）なので、組み合わせは別のトレーニーで確かめる
         // （2026-10-19 変更：単独の愛犬性格診断は新しく発行しないので、2 つ目は組み合わせにした）
@@ -2127,7 +2127,7 @@ class ClientCountRenderingTest extends TestCase
             );
         }
         $this->assertStringNotContainsString('target="_blank"', $html);
-        // 発行のフォームは出ない（マイページ登録案内の取消のフォームはある）
+        // 発行のフォームは出ない（マイページ登録の案内の取消のフォームはある）
         $this->assertStringNotContainsString('<button type="submit" class="btn btn-sm btn-primary text-nowrap">', $html);
         $this->assertStringContainsString('action="'.route('client-email-registration-tokens.destroy', $client).'" class="d-inline m-0">', $html);
     }

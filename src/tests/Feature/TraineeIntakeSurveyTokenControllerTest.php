@@ -15,7 +15,7 @@ use Tests\Concerns\CreatesClientCountTables;
 use Tests\TestCase;
 
 /**
- * 愛犬アンケート案内の発行・取消（POST／DELETE /trainees/{trainee}/intake-survey-tokens。2026-10 追加）。
+ * 愛犬アンケートの案内の発行・取消（POST／DELETE /trainees/{trainee}/intake-survey-tokens。2026-10 追加）。
  *
  * - 発行のあとは同じタブで S-0311 を開き、完了メッセージは載せない（2026-10 変更）。有効な案内が
  *   すでにあれば新しく作らず今ある案内の S-0311 を開く。回答済みなら 409

@@ -958,7 +958,7 @@
     </div>
     @endif
 
-    {{-- 愛犬アンケート案内取消確認モーダル（S-0305-M06。2026-10 追加）。トレーニーがいくつあっても 1 つ --}}
+    {{-- 愛犬アンケートの案内の取消確認モーダル（S-0305-M06。2026-10 追加）。トレーニーがいくつあっても 1 つ --}}
     @if($client->trainees->isNotEmpty())
         @include('trainees._intake-survey-cancel-modal')
         {{-- 性格診断の案内の取消確認モーダル（S-0305-M07。2026-10 追加） --}}
@@ -969,7 +969,7 @@
         @include('trainees._survey-issue-modal')
     @endif
 
-    {{-- マイページ登録案内取消確認モーダル（S-0305-M03）--}}
+    {{-- マイページ登録の案内の取消確認モーダル（S-0305-M03）--}}
     @if($showCancel)
     <div class="modal fade" id="tokenCancellationModal" tabindex="-1"
          aria-labelledby="tokenCancellationModalLabel" aria-hidden="true">

@@ -90,15 +90,15 @@ Route::domain(config('subdomain.trainer_host'))->middleware('check-ip')->group(f
         Route::middleware('practitioners')->group(function () {
             Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
             Route::resource('clients', ClientController::class);
-            // マイページ登録案内の発行（6-3-6、段階 4-1）
+            // マイページ登録の案内の発行（6-3-6、段階 4-1）
             Route::post('clients/{client}/email-registration-tokens', [ClientEmailRegistrationTokenController::class, 'store'])
                 ->name('client-email-registration-tokens.store');
             // 発行の URL を GET で開かれたとき（古いタブ・読み込み直し・履歴など）は、発行せずに会員詳細へ（405 にしない。2026-10-17 追加）
             Route::get('clients/{client}/email-registration-tokens', [ClientEmailRegistrationTokenController::class, 'redirectToClient']);
-            // マイページ登録案内の取消（6-3-7）
+            // マイページ登録の案内の取消（6-3-7）
             Route::delete('clients/{client}/email-registration-tokens', [ClientEmailRegistrationTokenController::class, 'destroy'])
                 ->name('client-email-registration-tokens.destroy');
-            // マイページ登録案内の表示（印刷ページ S-0307、段階 4-2）
+            // マイページ登録の案内の表示（印刷ページ S-0307、段階 4-2）
             Route::get('clients/{client}/email-registration-tokens/print', [ClientEmailRegistrationTokenController::class, 'print'])
                 ->name('client-email-registration-tokens.print');
             // 初回設定メールの表示（S-0316、6-3-9。2026-11-10 追加）。見るだけ（ログイン用リンクは作り直さない・メールは送らない）。
@@ -140,26 +140,26 @@ Route::domain(config('subdomain.trainer_host'))->middleware('check-ip')->group(f
             Route::delete('trainee-measurements/{measurement}', [TraineeMeasurementController::class, 'destroy'])
                 ->name('trainee-measurements.destroy');
 
-            // 愛犬アンケート案内（愛犬アンケート用 URL のトークン。DS-1000。2026-10 追加）。
-            // 発行と取消は同じリソース URL に対する POST / DELETE（マイページ登録案内と同じ考え方）。
+            // 愛犬アンケートの案内（愛犬アンケート用 URL のトークン。DS-1000。2026-10 追加）。
+            // 発行と取消は同じリソース URL に対する POST / DELETE（マイページ登録の案内と同じ考え方）。
             Route::post('trainees/{trainee}/intake-survey-tokens', [TraineeIntakeSurveyTokenController::class, 'store'])
                 ->name('trainee-intake-survey-tokens.store');
-            // 発行の URL を GET で開かれたときは、発行せずに会員詳細へ（マイページ登録案内と同じ。2026-10-17 追加）
+            // 発行の URL を GET で開かれたときは、発行せずに会員詳細へ（マイページ登録の案内と同じ。2026-10-17 追加）
             Route::get('trainees/{trainee}/intake-survey-tokens', [TraineeIntakeSurveyTokenController::class, 'redirectToClient']);
             Route::delete('trainees/{trainee}/intake-survey-tokens', [TraineeIntakeSurveyTokenController::class, 'destroy'])
                 ->name('trainee-intake-survey-tokens.destroy');
-            // 愛犬アンケート案内画面（S-0311）。会員詳細の「愛犬アンケートの案内を表示」から開く（2026-10-17 変更：当初は別タブ）
+            // 愛犬アンケートの案内画面（S-0311）。会員詳細の「愛犬アンケートの案内を表示」から開く（2026-10-17 変更：当初は別タブ）
             Route::get('trainees/{trainee}/intake-survey-tokens/print', [TraineeIntakeSurveyTokenController::class, 'print'])
                 ->name('trainee-intake-survey-tokens.print');
 
-            // 性格診断の案内（性格診断用 URL のトークン。DS-1100。2026-10 追加）。愛犬アンケート案内と同じ形
+            // 性格診断の案内（性格診断用 URL のトークン。DS-1100。2026-10 追加）。愛犬アンケートの案内と同じ形
             Route::post('trainees/{trainee}/personality-diagnosis-tokens', [TraineePersonalityDiagnosisTokenController::class, 'store'])
                 ->name('trainee-personality-diagnosis-tokens.store');
-            // 発行の URL を GET で開かれたときは、発行せずに会員詳細へ（マイページ登録案内と同じ。2026-10-17 追加）
+            // 発行の URL を GET で開かれたときは、発行せずに会員詳細へ（マイページ登録の案内と同じ。2026-10-17 追加）
             Route::get('trainees/{trainee}/personality-diagnosis-tokens', [TraineePersonalityDiagnosisTokenController::class, 'redirectToClient']);
             Route::delete('trainees/{trainee}/personality-diagnosis-tokens', [TraineePersonalityDiagnosisTokenController::class, 'destroy'])
                 ->name('trainee-personality-diagnosis-tokens.destroy');
-            // 性格診断案内画面（S-0312）。会員詳細の「性格診断」の行の［案内を表示］から開く（2026-10-17 変更：当初は別タブ）
+            // 性格診断の案内画面（S-0312）。会員詳細の「性格診断」の行の［案内を表示］から開く（2026-10-17 変更：当初は別タブ）
             Route::get('trainees/{trainee}/personality-diagnosis-tokens/print', [TraineePersonalityDiagnosisTokenController::class, 'print'])
                 ->name('trainee-personality-diagnosis-tokens.print');
 

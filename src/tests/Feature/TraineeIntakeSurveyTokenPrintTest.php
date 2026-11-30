@@ -15,9 +15,9 @@ use Tests\Concerns\CreatesClientCountTables;
 use Tests\TestCase;
 
 /**
- * 愛犬アンケート案内画面（S-0311、GET /trainees/{trainee}/intake-survey-tokens/print。2026-10 追加）。
+ * 愛犬アンケートの案内画面（S-0311、GET /trainees/{trainee}/intake-survey-tokens/print。2026-10 追加）。
  *
- * マイページ登録案内の印刷画面（S-0307）と同じ作り。有効期限は載せず「1回かぎり」の文、
+ * マイページ登録の案内の印刷画面（S-0307）と同じ作り。有効期限は載せず「1回かぎり」の文、
  * 愛犬の名前の行（未登録なら「愛犬」）、戻り先は会員詳細、お客様の氏名は載せない。
  * テストでは会員側のホスト（CLIENT_HOST）が空なので、URL はパスで確かめる。
  *

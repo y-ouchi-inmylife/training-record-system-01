@@ -13,7 +13,7 @@ use Tests\Concerns\CreatesClientCountTables;
 use Tests\TestCase;
 
 /**
- * マイページ登録案内の発行（POST /clients/{client}/email-registration-tokens。2026-10 変更）。
+ * マイページ登録の案内の発行（POST /clients/{client}/email-registration-tokens。2026-10 変更）。
  *
  * - 発行のあとは同じタブで S-0307 を開く（完了メッセージは載せない）
  * - 有効な（未使用で期限内の）案内がすでにあれば、新しく発行せず、今ある案内の S-0307 を開く
