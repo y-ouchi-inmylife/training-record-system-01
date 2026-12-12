@@ -31,9 +31,9 @@ flowchart TD
     end
 
     subgraph External["外部サービス"]
-        OpenAI[OpenAI API<br/>Whisper（文字起こし）・愛犬性格診断の自動生成]
-        Anthropic[Anthropic API<br/>Claude（要約・愛犬性格診断の自動生成）]
-        Gemini[Google Gemini API<br/>愛犬性格診断の自動生成（2026-10-20 追加）]
+        OpenAI[OpenAI API<br/>Whisper（文字起こし）]
+        Anthropic[Anthropic API<br/>Claude（要約）]
+        Gemini[Google Gemini API<br/>愛犬性格診断の自動生成]
         R2[Cloudflare R2<br/>バックアップ保管]
         SMTP[さくら SMTP<br/>メール送信]
     end
@@ -100,9 +100,9 @@ flowchart TD
 
 **外部サービス**
 
-- **OpenAI API**：音声ファイルの文字起こしに使用（Whisper）。愛犬性格診断のアドバイスとスタッフ用メモの自動生成（S-0313 の［AIで自動生成（OpenAI）］）にも使用（**2026-10-20 追加**。下の「外部の AI に送るデータ」）
-- **Anthropic API**：文字起こしの要約に使用（Claude）。愛犬性格診断のアドバイスとスタッフ用メモの自動生成（S-0313 の［AIで自動生成］。2026-10-19 変更：その前の呼び名は［AIで下書き］）にも使用（**2026-10-19 追加**。2026-10-20 から［AIで自動生成（Claude）］。下の「外部の AI に送るデータ」）
-- **Google Gemini API**：愛犬性格診断のアドバイスとスタッフ用メモの自動生成（S-0313 の［AIで自動生成（Gemini）］）に使用（**2026-10-20 追加**：2026-10-20 のユーザーレビューで、しばらく 3 社を比べながら使い、最終的に 1 つに絞るため。下の「外部の AI に送るデータ」）
+- **OpenAI API**：音声ファイルの文字起こしに使用（Whisper）（**2026-12-12 変更**：愛犬性格診断の自動生成には使わなくなった。2026-10-20〜2026-12-12 は S-0313 の［AIで自動生成（OpenAI）］にも使っていた）
+- **Anthropic API**：文字起こしの要約に使用（Claude）（**2026-12-12 変更**：愛犬性格診断の自動生成には使わなくなった。2026-10-19〜2026-12-12 は S-0313 の［AIで自動生成］〔2026-10-20 から［AIで自動生成（Claude）］〕にも使っていた）
+- **Google Gemini API**：愛犬性格診断のアドバイスとスタッフ用メモの自動生成（S-0313 の［AIで自動生成］）に使用（**2026-10-20 追加**。**2026-12-12 変更**：トレーナーさんの同意を得て、この機能は Gemini だけにした。2026-10-20〜2026-12-12 は 3 社を比べるため［AIで自動生成（Gemini）］。下の「外部の AI に送るデータ」）
 - **メール送信**：さくらのレンタルサーバー SMTP（招待メール等の送信）
 
 **運用**
@@ -208,21 +208,19 @@ flowchart TD
 
 ### 2-5-1. 外部の AI に送るデータ（愛犬性格診断のアドバイスの下書き。2026-10-19 追加）
 
-2026-10-19 のユーザーレビューで、トレーナーさんの今の仕組み（Google スプレッドシート＋GAS＋Gemini）と同じ作りで始めることにした。AI はまず Claude（今の要約で使っているもの）で試し、Gemini にするかはあとでトレーナーさんと相談して決める（要件定義書 6-16-19）。
+2026-10-19 のユーザーレビューで、トレーナーさんの今の仕組み（Google スプレッドシート＋GAS＋Gemini）と同じ作りで始めることにした。AI はまず Claude（今の要約で使っているもの）で試し、Gemini にするかはあとでトレーナーさんと相談して決める（要件定義書 6-16-19）。（**2026-12-12**：3 社を使い比べた結果、トレーナーさんの同意を得て **Gemini に決めた**。下の「送り先は Google（Gemini）だけ」）
 
 - **送るデータ**：愛犬の名前・タイプ・点数（7 つのカテゴリ）・**その愛犬性格診断で答えた自由記述の質問（4 問）**（その診断の結果に保存した答え。**2026-10-19 変更**：その前は「愛犬アンケートの暮らしの様子の 4 問」と書いていたが、2026-10-19 の `1b8c782` から送るのはその診断の結果の 4 問で、書き方が食い違っていたため直した）。指示文（`system_settings` の `evaluation_prompt_current`）に差し込んで送る
 - **送らないデータ**：会員様（飼い主様）の名前・住所・電話番号・メールアドレス、犬種・年齢・性別。組み立ては `App\Services\EvaluationDraft\PersonalityEvaluationPrompt::data()` の 1 か所で、ここに入れたものだけが送られる
 - 自由記述の質問の答えには、お客様が名前・住所などを書いている恐れがある（伏せ字の処理はしない。トレーナーが下書きを読んで直す）
-- **3 社の AI**（**2026-10-20 変更**：2026-10-20 のユーザーレビューで、しばらく Claude・OpenAI・Gemini の 3 社を比べながら使い、最終的に 1 つに絞るため。その前は Claude だけで、設定 `EVALUATION_DRAFT_DRIVER`〔既定 `anthropic`〕で `AppServiceProvider` が実装を選んでいた。この設定は外した）：送り先は **Anthropic（Claude）・OpenAI・Google（Gemini）**。**送るデータ・指示文・書式の決まり・返事の後始末は 3 社とも同じ**。コントローラーはインターフェイス `App\Services\EvaluationDraft\EvaluationDraftGenerator` だけを使い、S-0313 で押したボタンの `provider`（`claude`・`openai`・`gemini`）から、`App\Services\EvaluationDraft\EvaluationDraftProviders`（AI の名前 → 実装・ボタンの名前の対応表の 1 か所）が実装を選ぶ。キーかモデルの設定が空の AI は、ボタンを出さず、送られても呼ばない
-  - **Claude**（`ClaudeEvaluationDraftGenerator`。今のまま）：anthropic-ai/sdk の Messages API。書式の決まりを `system`、指示文をユーザーの発言に入れる。キーは SDK がヘッダーで送る
-  - **OpenAI**（`OpenAiEvaluationDraftGenerator`）：文字起こしで使っている openai-php（`OPENAI_API_KEY`）の Chat Completions。書式の決まりを `system` の発言、指示文を `user` の発言に入れる。出す長さの上限は `max_completion_tokens`。キーはクライアントが `Authorization` ヘッダーで送る。文字起こしとは別に、時間切れ 60 秒の HTTP クライアントで作る（文字起こしの `OPENAI_REQUEST_TIMEOUT` には左右されない）
+- **送り先は Google（Gemini）だけ**（**2026-12-12 変更**：トレーナーさんの正式な同意を得て、3 社を使い比べた結果、Gemini に決めた（要件定義書 6-16-19）。Claude・OpenAI の実装〔`ClaudeEvaluationDraftGenerator`・`OpenAiEvaluationDraftGenerator`〕と、押したボタンの AI の名前から実装を選ぶ対応表〔`EvaluationDraftProviders`〕は外した。経緯：2026-10-20〜2026-12-12 は、しばらく Claude・OpenAI・Gemini の 3 社を比べながら使い、最終的に 1 つに絞るため、S-0313 に会社ごとのボタンを置いていた。その前は Claude だけで、設定 `EVALUATION_DRAFT_DRIVER`〔既定 `anthropic`〕で `AppServiceProvider` が実装を選んでいた）：コントローラーはインターフェイス `App\Services\EvaluationDraft\EvaluationDraftGenerator` だけを使い、`AppServiceProvider` でこのインターフェイスを **`GeminiEvaluationDraftGenerator` に bind** する。Gemini のキーかモデルの設定が空なら（`GeminiEvaluationDraftGenerator::isConfigured()`）、S-0313 にボタンを出さず、送られても呼ばない（422）
   - **Gemini**（`GeminiEvaluationDraftGenerator`）：SDK は入れず、Laravel の HTTP クライアントで `POST https://generativelanguage.googleapis.com/v1beta/models/{モデル}:generateContent`。書式の決まりを `systemInstruction`、指示文を `contents`（`role: user`）に入れる。出す長さの上限は `generationConfig.maxOutputTokens`。**API キーは URL に入れず、ヘッダー `x-goog-api-key` で送る**（URL がログに残っても漏れないように）
-  - 設定（`config/services.php`。`.env` から読む。キーの値はコードに書かない）：Claude は `ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`（今のまま）、OpenAI は `OPENAI_API_KEY`（文字起こしと同じ）・**`OPENAI_EVALUATION_MODEL`**（文を書くモデル。**既定の値は持たない**）、Gemini は **`GEMINI_API_KEY`**・**`GEMINI_MODEL`**（既定の値は持たない）。モデルの既定の値を持たないのは、会社を比べるために、使うモデルを本番の `.env` で必ず選んでもらうため（空ならボタンを出さない）
-- 呼び出し：その場で呼ぶ（キューは使わない）。**3 社とも**、待ち時間の上限 60 秒・再試行しない・出す長さの上限 **8192 トークン**（**2026-10-20 変更**：3 社にそろえた。同じ日に、2026-10-20 の実際の AI での確かめで、Gemini〔gemini-2.5-pro〕は答えと考えた分を合わせて 2722 トークンを使い、3000 では答えが途中で切れたり空になったりするおそれがあったため。Gemini 2.5 や OpenAI の推論するモデルは、考えた分も上限に含まれる。上限は 3000 から 8192 に上げた。3 社で同じ値にして比べる条件をそろえ、`PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS` の 1 か所で決めて 3 つの実装がそこから読む〔Claude の `maxTokens`・OpenAI の `max_completion_tokens`・Gemini の `generationConfig.maxOutputTokens`〕。答えの長さは指示文〔800 字・300 字程度〕で決まり、料金は使った分だけなので、上限を上げても費用は増えない。考える量を抑える設定〔Gemini の `thinkingBudget`・OpenAI の `reasoning_effort`〕は足さない）。Claude は、SDK 0.6.0 の timeout の指定が HTTP の呼び出しに使われないので、時間切れを付けた Guzzle を transporter として渡す（SDK の既定は 2 回まで再試行するので 0 にする）。OpenAI は時間切れを付けた Guzzle を HTTP クライアントとして渡す（openai-php は再試行しない）。Gemini は Laravel の HTTP クライアントの timeout（再試行は付けない）
-- **AI に渡すもの**（**2026-10-19 追加**：2026-10-19 のユーザーレビューで、AI が見出しや太字を Markdown の記号（`#`・`**`・`---` など）で書いて返し、アドバイスの欄に記号がそのまま入り、公開すると会員様の画面（S-1418）にも記号が出てしまうため）：書式の決まり（Markdown の記号を使わず普通の文章で書く。要件定義書 6-16-19）を **system（システムプロンプト）**に、指示文（データを差し込んだもの）を今までどおり**ユーザーの発言**に入れる。決まりの文は AI の会社に依らない `PersonalityEvaluationPrompt::FORMAT_RULES` の 1 か所に持ち、会社ごとの実装はそれを渡すだけにする（Gemini を足すときも同じ決まりを使う）。返事は `EvaluationDraft::fromResponse()` で「#####」で分けたあと、`EvaluationDraft::stripMarkdown()` で念のため Markdown の記号を外す
-- **止まった理由の扱い**（**2026-10-20 追加**：2026-10-20 のユーザーレビューで、アドバイスは会員様に見せる文なので、長さの上限などで途中で切れた文が欄に入り、そのまま公開してしまうのを防ぐため。経緯：その前は、止まった理由を見ず、答えが少しでもあれば成功として欄に入れていた（答えが空のときだけ失敗））：3 社とも、返事の止まった理由が「最後まで書き終えた」でなければ、答えがあっても失敗にする。「最後まで書き終えた」の値は、会社ごとに公式の資料・SDK で確かめて各実装の `COMPLETED_STOP_REASONS` に持つ（Claude は `end_turn`・`stop_sequence`、OpenAI は `stop`、Gemini は `STOP`。Claude は anthropic-ai/sdk 0.6.0 の `StopReason`〔`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`refusal`〕、OpenAI は API の定義〔openapi.yaml の `finish_reason`：`stop`・`length`・`tool_calls`・`content_filter`・`function_call`〕、Gemini は API の資料〔`FinishReason`：`STOP`〈自然な止まり方、または指定した停止の文字列〉のほか、`MAX_TOKENS`・`SAFETY`・`RECITATION`・`CONTINUATION` など〕）。判定と失敗のログは AI の会社によらない `EvaluationDraft::ensureCompleted()` の 1 か所で、各実装は答えを「#####」で分ける前に呼ぶ。失敗にしたときのログ（error）には、結果の id・AI の名前・モデル・止まった理由・入力と出力のトークン数・考えた分のトークン数・かかった時間を残す（成功のときは今までどおり info に同じ項目）
+  - 設定（`config/services.php`。`.env` から読む。キーの値はコードに書かない）：**`GEMINI_API_KEY`**・**`GEMINI_MODEL`**（既定の値は持たない。使うモデルを本番の `.env` で必ず選んでもらうため。空ならボタンを出さない）。**2026-12-12 変更**：OpenAI の文を書くモデルの設定（`OPENAI_EVALUATION_MODEL`）は外した。`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`・`OPENAI_API_KEY` は音声記録の要約・文字起こしで使うので残す
+- 呼び出し：その場で呼ぶ（キューは使わない）。待ち時間の上限 60 秒（Laravel の HTTP クライアントの timeout）・再試行しない・出す長さの上限 **8192 トークン**（`PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS` の 1 か所で決める。Gemini 2.5 は考えた分も上限に含まれる。**2026-10-20 変更**：2026-10-20 の実際の AI での確かめで、gemini-2.5-pro は答えと考えた分を合わせて 2722 トークンを使い、3000 では答えが途中で切れたり空になったりするおそれがあったため、3000 から 8192 に上げた〔当時は 3 社で同じ値にそろえていた〕。答えの長さは指示文〔800 字・300 字程度〕で決まり、料金は使った分だけなので、上限を上げても費用は増えない。考える量を抑える設定〔`thinkingBudget`〕は足さない）
+- **AI に渡すもの**（**2026-10-19 追加**：2026-10-19 のユーザーレビューで、AI が見出しや太字を Markdown の記号（`#`・`**`・`---` など）で書いて返し、アドバイスの欄に記号がそのまま入り、公開すると会員様の画面（S-1418）にも記号が出てしまうため）：書式の決まり（Markdown の記号を使わず普通の文章で書く。要件定義書 6-16-19）を **システム側の指示（Gemini の `systemInstruction`）**に、指示文（データを差し込んだもの）を**ユーザーの発言**に入れる。決まりの文は `PersonalityEvaluationPrompt::FORMAT_RULES` の 1 か所に持ち、実装はそれを渡すだけにする（**2026-12-12 変更**：Gemini だけにした。その前は Claude の `system` などにも入れていた）。返事は `EvaluationDraft::fromResponse()` で「#####」で分けたあと、`EvaluationDraft::stripMarkdown()` で念のため Markdown の記号を外す
+- **止まった理由の扱い**（**2026-10-20 追加**：2026-10-20 のユーザーレビューで、アドバイスは会員様に見せる文なので、長さの上限などで途中で切れた文が欄に入り、そのまま公開してしまうのを防ぐため。経緯：その前は、止まった理由を見ず、答えが少しでもあれば成功として欄に入れていた（答えが空のときだけ失敗））：返事の止まった理由が「最後まで書き終えた」でなければ、答えがあっても失敗にする。「最後まで書き終えた」の値は、Gemini の API の資料で確かめて `GeminiEvaluationDraftGenerator::COMPLETED_STOP_REASONS` に持つ（`STOP`〈自然な止まり方、または指定した停止の文字列〉。`MAX_TOKENS`・`SAFETY`・`RECITATION`・`CONTINUATION` などは失敗。**2026-12-12 変更**：Gemini だけにした。その前は 3 社分を各実装に持っていた〔Claude は `end_turn`・`stop_sequence`、OpenAI は `stop`〕）。判定と失敗のログは `EvaluationDraft::ensureCompleted()` の 1 か所で、実装は答えを「#####」で分ける前に呼ぶ。失敗にしたときのログ（error）には、結果の id・AI の名前・モデル・止まった理由・入力と出力のトークン数・考えた分のトークン数・かかった時間を残す（成功のときは info に同じ項目）
 - ログ：結果の id・**AI の名前**・モデル・入力と出力のトークン数・かかった時間・止まった理由だけ（送った文・返ってきた文・名前・API キーは残さない。失敗のときのエラーの内容は API キーを伏せる）。アクセスログには記録しない（**2026-10-20 変更**：AI の名前を足した）
-- **未決事項**：本番で使い始める前に、プライバシーポリシーに外部の AI（**Anthropic・OpenAI・Google の 3 社**。**2026-10-20 変更**：その前は Anthropic だけ）で分析することを書き足す必要がある。最終的に 1 社に絞ったら、その会社だけにしてよい
+- **未決事項**：本番で使い始める前に、プライバシーポリシーに外部の AI（**Google の Gemini**）で分析することを書き足す必要がある（**2026-12-12 変更**：送り先を Google だけにした。2026-10-20〜2026-12-12 は Anthropic・OpenAI・Google の 3 社、その前は Anthropic だけ）
 
 ### 2-6. ログと個人情報の扱い
 
