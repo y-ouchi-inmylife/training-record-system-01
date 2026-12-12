@@ -7,19 +7,11 @@ use App\Models\SystemSetting;
 use App\Models\Trainee;
 use App\Models\TraineePersonalityDiagnosisResult;
 use App\Models\Trainer;
-use App\Services\EvaluationDraft\ClaudeEvaluationDraftGenerator;
 use App\Services\EvaluationDraft\EvaluationDraft;
 use App\Services\EvaluationDraft\EvaluationDraftFailedException;
 use App\Services\EvaluationDraft\EvaluationDraftGenerator;
-use App\Services\EvaluationDraft\EvaluationDraftProviders;
 use App\Services\EvaluationDraft\GeminiEvaluationDraftGenerator;
-use App\Services\EvaluationDraft\OpenAiEvaluationDraftGenerator;
 use App\Services\EvaluationDraft\PersonalityEvaluationPrompt;
-use GuzzleHttp\Client as GuzzleClient;
-use GuzzleHttp\Handler\MockHandler;
-use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Middleware;
-use GuzzleHttp\Psr7\Response;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -34,7 +26,8 @@ use Tests\TestCase;
 /**
  * 愛犬性格診断のアドバイスとスタッフ用メモの AI の下書き（2026-10-19 追加。要件定義書 6-16-19、設計書 S-0313「AIで下書き」・S-0602）。
  *
- * 外部の AI は呼ばない（EvaluationDraftGenerator をテストで差し替える。指示文の組み立て・返事の分け方はそれぞれのクラスだけで確かめる）。
+ * 外部の AI は呼ばない（ルートのテストは EvaluationDraftGenerator をコンテナで差し替える。Gemini の実装は Http::fake で差し替える。
+ * 指示文の組み立て・返事の分け方はそれぞれのクラスだけで確かめる）。2026-12-12 変更：AI は Gemini だけにした。
  * 「今日」は 2026-10-19 に固定する。
  */
 class PersonalityEvaluationDraftTest extends TestCase
@@ -50,12 +43,8 @@ class PersonalityEvaluationDraftTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow('2026-10-19 10:00:00');
-        // 3 社のキーとモデル（2026-10-20 追加）。開発の .env に左右されないよう、テストの値を入れる
-        config([
-            'services.anthropic.api_key' => 'test-anthropic-key', 'services.anthropic.model' => 'claude-test',
-            'openai.api_key' => 'test-openai-key', 'services.openai.evaluation_model' => 'openai-test',
-            'services.gemini.api_key' => 'test-gemini-key', 'services.gemini.model' => 'gemini-test',
-        ]);
+        // Gemini のキーとモデル。開発の .env に左右されないよう、テストの値を入れる
+        config(['services.gemini.api_key' => 'test-gemini-key', 'services.gemini.model' => 'gemini-test']);
 
         $this->createClientsTable();
         $this->createAccessLogsTable();
@@ -108,28 +97,6 @@ class PersonalityEvaluationDraftTest extends TestCase
     }
 
     /** @param  array<string, string|null>  $life  自由記述の質問（4 問）（列名 → 答え。2026-10-19 から診断の結果に持つ） */
-    /**
-     * HTTP の送り手を差し替えた Claude の実装と、送った要求の記録（外部の AI は呼ばない）
-     *
-     * @return array{0: ClaudeEvaluationDraftGenerator, 1: \ArrayObject}
-     */
-    private function fakeClaude(string $text, ?string $stopReason = 'end_turn'): array
-    {
-        config(['services.anthropic.api_key' => 'test-key', 'services.anthropic.model' => 'claude-test']);
-        $requests = new \ArrayObject;
-        $stack = HandlerStack::create(new MockHandler([
-            new Response(200, ['Content-Type' => 'application/json'], json_encode([
-                'id' => 'msg_test', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-test',
-                'content' => [['type' => 'text', 'text' => $text]],
-                'stop_reason' => $stopReason, 'stop_sequence' => null,
-                'usage' => ['input_tokens' => 10, 'output_tokens' => 20],
-            ])),
-        ]));
-        $stack->push(Middleware::history($requests));
-
-        return [new ClaudeEvaluationDraftGenerator(new GuzzleClient(['handler' => $stack])), $requests];
-    }
-
     private function makeResult(array $scores = [], ?string $type = 'guardian', string $answeredAt = '2026-10-15 10:00:00', ?Trainee $trainee = null, array $life = []): TraineePersonalityDiagnosisResult
     {
         $attributes = [
@@ -145,13 +112,13 @@ class PersonalityEvaluationDraftTest extends TestCase
     }
 
     /**
-     * 下書きを作るサービスを差し替える（$draft が例外なら失敗させる）。2026-10-20 変更：AI の会社ごとの実装を差し替える
-     * （その前は EvaluationDraftGenerator を 1 つ差し替えていた）。呼ばれた回数を返す
+     * 下書きを作るサービスを差し替える（$draft が例外なら失敗させる）。コンテナの EvaluationDraftGenerator を差し替える
+     * （2026-12-12 変更：Gemini だけにしたため。2026-10-20〜2026-12-12 は AI の会社ごとの実装を差し替えていた）。呼ばれた回数を返す
      */
-    private function fakeGenerator(EvaluationDraft|\Throwable $draft, string $provider = 'claude'): \ArrayObject
+    private function fakeGenerator(EvaluationDraft|\Throwable $draft): \ArrayObject
     {
         $calls = new \ArrayObject;
-        $this->app->instance(EvaluationDraftProviders::PROVIDERS[$provider]['class'], new class($draft, $calls) implements EvaluationDraftGenerator
+        $this->app->instance(EvaluationDraftGenerator::class, new class($draft, $calls) implements EvaluationDraftGenerator
         {
             public function __construct(private EvaluationDraft|\Throwable $draft, private \ArrayObject $calls) {}
 
@@ -169,15 +136,30 @@ class PersonalityEvaluationDraftTest extends TestCase
         return $calls;
     }
 
+    /**
+     * Gemini の返事を差し替える（外部の AI は呼ばない）。$stopReason が null なら止まった理由を返さない。
+     * Http::fake を何度も呼ぶと最初の差し替えが使われ続けるので、毎回新しい HTTP クライアントの工場に入れ替えてから差し替える
+     *
+     * @param  list<array<string, mixed>>|null  $parts  返事の parts（null なら $text の 1 つ）
+     */
+    private function fakeGemini(string $text, ?string $stopReason = 'STOP', ?array $parts = null): void
+    {
+        Http::swap(new HttpFactory);
+        Http::fake(['*' => Http::response([
+            'candidates' => [array_filter(['content' => ['role' => 'model', 'parts' => $parts ?? [['text' => $text]]], 'finishReason' => $stopReason], fn ($v) => $v !== null)],
+            'usageMetadata' => ['promptTokenCount' => 11, 'candidatesTokenCount' => 22, 'thoughtsTokenCount' => 33],
+        ])]);
+    }
+
     private function draftUrl(TraineePersonalityDiagnosisResult $result, ?Trainee $trainee = null): string
     {
         return route('trainee-personality-diagnosis-results.evaluation-draft', [$trainee ?? $this->trainee, $result]);
     }
 
-    /** 下書きを作る（押したボタンの AI を送る。2026-10-20 追加） */
-    private function postDraft(TraineePersonalityDiagnosisResult $result, mixed $provider = 'claude', ?Trainee $trainee = null)
+    /** 下書きを作る（本文は送らない。2026-12-12 変更：その前は押したボタンの AI の名前〔provider〕を送っていた） */
+    private function postDraft(TraineePersonalityDiagnosisResult $result, ?Trainee $trainee = null)
     {
-        return $this->postJson($this->draftUrl($result, $trainee), $provider === null ? [] : ['provider' => $provider]);
+        return $this->postJson($this->draftUrl($result, $trainee));
     }
 
     // ---- データの組み立て ----
@@ -391,41 +373,47 @@ class PersonalityEvaluationDraftTest extends TestCase
         }
     }
 
-    // ---- Claude に渡すもの（2026-10-19 追加。SDK の HTTP の送り手を差し替え、外部の AI は呼ばない） ----
+    // ---- AI に渡すもの（2026-10-19 追加。2026-12-12 変更：Claude の実装で確かめていたものを Gemini の実装に移した。外部の AI は呼ばない） ----
 
-    public function test_書式の決まりはsystemに入りユーザーの発言は今までどおりの指示文(): void
+    public function test_書式の決まりはsystemInstructionに入りユーザーの発言は今までどおりの指示文(): void
     {
         $result = $this->makeResult();
-        [$generator, $requests] = $this->fakeClaude("## 見出し\n**お客様用**\n#####\n- スタッフ用");
+        $this->fakeGemini("## 見出し\n**お客様用**\n#####\n- スタッフ用");
 
-        $draft = $generator->generate($result);
+        $draft = app(GeminiEvaluationDraftGenerator::class)->generate($result);
 
-        $body = json_decode((string) $requests[0]['request']->getBody(), true);
-        $this->assertSame(PersonalityEvaluationPrompt::FORMAT_RULES, $body['system']);
-        $this->assertSame([['role' => 'user', 'content' => PersonalityEvaluationPrompt::render($result)]], $body['messages']);
-        $this->assertStringContainsString('などの呼び名を見出しとして書かず、それぞれ本文から書き始めてください。', $body['system']);
-        $this->assertStringStartsWith('ドッグトレーナーとして、', $body['messages'][0]['content']);
-        $this->assertStringNotContainsString('次の決まりを必ず守ってください。', $body['messages'][0]['content']);
-        $this->assertStringNotContainsString('プレーンテキスト', $body['messages'][0]['content']);
-        // 長さの上限は 3 社で同じ 1 か所の定数（2026-10-20 変更：3000 から 8192 に上げた）
+        Http::assertSentCount(1);
+        Http::assertSent(function (HttpRequest $request) use ($result) {
+            $this->assertSame(['parts' => [['text' => PersonalityEvaluationPrompt::FORMAT_RULES]]], $request['systemInstruction']);
+            $this->assertSame([['role' => 'user', 'parts' => [['text' => PersonalityEvaluationPrompt::render($result)]]]], $request['contents']);
+            $this->assertStringContainsString('などの呼び名を見出しとして書かず、それぞれ本文から書き始めてください。', $request['systemInstruction']['parts'][0]['text']);
+            $prompt = $request['contents'][0]['parts'][0]['text'];
+            $this->assertStringStartsWith('ドッグトレーナーとして、', $prompt);
+            $this->assertStringNotContainsString('次の決まりを必ず守ってください。', $prompt);
+            $this->assertStringNotContainsString('プレーンテキスト', $prompt);
+            // 長さの上限は 1 か所の定数（2026-10-20 変更：3000 から 8192 に上げた）
+            $this->assertSame(PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS, $request['generationConfig']['maxOutputTokens']);
+
+            return true;
+        });
         $this->assertSame(8192, PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS);
-        $this->assertSame(PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS, $body['max_tokens']);
         // 返事は分けてから後始末される
         $this->assertSame("見出し\nお客様用", $draft->evaluation);
         $this->assertSame('・スタッフ用', $draft->staffMemo);
     }
 
-    public function test_設定画面で指示文を変えてもsystemの書式の決まりは付く(): void
+    public function test_設定画面で指示文を変えてもsystemInstructionの書式の決まりは付く(): void
     {
         $result = $this->makeResult();
         SystemSetting::query()->create(['key' => 'evaluation_prompt_current', 'value' => '{{犬の名前}}のレポートを書いてください。']);
-        [$generator, $requests] = $this->fakeClaude('お客様用');
+        $this->fakeGemini('お客様用');
 
-        $generator->generate($result);
+        app(GeminiEvaluationDraftGenerator::class)->generate($result);
 
-        $body = json_decode((string) $requests[0]['request']->getBody(), true);
-        $this->assertSame(PersonalityEvaluationPrompt::FORMAT_RULES, $body['system']);
-        $this->assertSame([['role' => 'user', 'content' => 'モモのレポートを書いてください。']], $body['messages']);
+        Http::assertSent(function (HttpRequest $request) {
+            return $request['systemInstruction']['parts'][0]['text'] === PersonalityEvaluationPrompt::FORMAT_RULES
+                && $request['contents'] === [['role' => 'user', 'parts' => [['text' => 'モモのレポートを書いてください。']]]];
+        });
     }
 
     public function test_書式の決まりの文(): void
@@ -471,10 +459,8 @@ class PersonalityEvaluationDraftTest extends TestCase
 
         foreach (['staff', 'admin'] as $role) {
             $this->actingAsRole($role);
-            foreach (['claude', 'openai', 'gemini'] as $provider) {
-                $this->fakeGenerator(new EvaluationDraft('下書き '.$provider, 'メモ', false), $provider);
-                $this->postDraft($result, $provider)->assertOk()->assertJsonPath('evaluation', '下書き '.$provider);
-            }
+            $this->fakeGenerator(new EvaluationDraft('下書き '.$role, 'メモ', false));
+            $this->postDraft($result)->assertOk()->assertJsonPath('evaluation', '下書き '.$role);
         }
         $this->assertSame('公開した文', $result->fresh()->evaluation_text);
     }
@@ -499,7 +485,7 @@ class PersonalityEvaluationDraftTest extends TestCase
         $result = $this->makeResult(trainee: $other);
         $this->fakeGenerator(new EvaluationDraft('下書き', 'メモ', false));
 
-        $this->postDraft($result, 'claude', $this->trainee)->assertNotFound();
+        $this->postDraft($result, $this->trainee)->assertNotFound();
     }
 
     public function test_AIの失敗のときは決まった文のエラーを返す_AIで自動生成できませんでした(): void
@@ -523,114 +509,40 @@ class PersonalityEvaluationDraftTest extends TestCase
             ->assertExactJson(['evaluation' => '全部お客様用', 'staff_memo' => '', 'staff_memo_missing' => true]);
     }
 
-    // ---- 3 社の AI（2026-10-20 追加：しばらく Claude・OpenAI・Gemini を比べながら使い、最終的に 1 つに絞るため） ----
+    // ---- AI は Gemini だけ（2026-12-12 変更：トレーナーさんの同意を得て Gemini に決めた。2026-10-20〜2026-12-12 は Claude・OpenAI・Gemini の 3 社） ----
 
-    public function test_providerごとにその会社の実装を呼ぶ(): void
+    public function test_AIの実装はGeminiでproviderを送られても使わない(): void
     {
-        $result = $this->makeResult();
-        $calls = [];
-        foreach (['claude', 'openai', 'gemini'] as $provider) {
-            $calls[$provider] = $this->fakeGenerator(new EvaluationDraft('お客様用 '.$provider, 'メモ '.$provider, false), $provider);
-        }
-
-        foreach (['claude', 'openai', 'gemini'] as $provider) {
-            $this->postDraft($result, $provider)->assertOk()
-                ->assertExactJson(['evaluation' => 'お客様用 '.$provider, 'staff_memo' => 'メモ '.$provider, 'staff_memo_missing' => false]);
-        }
-        foreach ($calls as $provider => $list) {
-            $this->assertCount(1, $list, $provider);
-        }
-        // 対応表は 1 か所（AI の名前 → ボタンの名前・実装）。並びはボタンの並び
-        $this->assertSame(['claude' => 'Claude', 'openai' => 'OpenAI', 'gemini' => 'Gemini'], app(EvaluationDraftProviders::class)->available());
-        $this->assertSame(ClaudeEvaluationDraftGenerator::class, EvaluationDraftProviders::PROVIDERS['claude']['class']);
-        $this->assertSame(OpenAiEvaluationDraftGenerator::class, EvaluationDraftProviders::PROVIDERS['openai']['class']);
-        $this->assertSame(GeminiEvaluationDraftGenerator::class, EvaluationDraftProviders::PROVIDERS['gemini']['class']);
-        // AI の会社を選ぶ設定（EVALUATION_DRAFT_DRIVER）は外した
+        $this->assertInstanceOf(GeminiEvaluationDraftGenerator::class, app(EvaluationDraftGenerator::class));
+        // AI の会社を選ぶ設定・OpenAI の文を書くモデルの設定は外した
         $this->assertNull(config('services.evaluation_draft'));
+        $this->assertNull(config('services.openai.evaluation_model'));
+
+        // 前の作りの provider が送られてきても、使わずに Gemini（差し替えた実装）を呼ぶ
+        $result = $this->makeResult();
+        $calls = $this->fakeGenerator(new EvaluationDraft('お客様用', 'メモ', false));
+        foreach (['claude', 'openai', 'gemini', 'unknown'] as $provider) {
+            $this->postJson($this->draftUrl($result), ['provider' => $provider])->assertOk()
+                ->assertExactJson(['evaluation' => 'お客様用', 'staff_memo' => 'メモ', 'staff_memo_missing' => false]);
+        }
+        $this->assertCount(4, $calls);
     }
 
-    public function test_決まった3つ以外と設定が空のAIはAIを呼ばずにエラー(): void
+    public function test_Geminiのキーかモデルの設定が空ならAIを呼ばずに422(): void
     {
         $result = $this->makeResult();
-        $calls = [];
-        foreach (['claude', 'openai', 'gemini'] as $provider) {
-            $calls[$provider] = $this->fakeGenerator(new EvaluationDraft('下書き', 'メモ', false), $provider);
-        }
+        $calls = $this->fakeGenerator(new EvaluationDraft('下書き', 'メモ', false));
         $message = ['message' => 'AIで自動生成できませんでした。時間をおいてもう一度お試しください。'];
 
-        foreach (['anthropic', 'gpt', 'CLAUDE', '', null, ['claude']] as $provider) {
-            $this->postDraft($result, $provider)->assertStatus(422)->assertExactJson($message);
+        foreach ([['services.gemini.api_key' => ''], ['services.gemini.api_key' => null], ['services.gemini.model' => ''], ['services.gemini.model' => null]] as $empty) {
+            config(['services.gemini.api_key' => 'test-gemini-key', 'services.gemini.model' => 'gemini-test']);
+            config($empty);
+            $this->assertFalse(GeminiEvaluationDraftGenerator::isConfigured(), json_encode($empty));
+            $this->postDraft($result)->assertStatus(422)->assertExactJson($message);
         }
-        // キーかモデルが空の AI
-        config(['services.openai.evaluation_model' => '', 'services.gemini.api_key' => null]);
-        $this->postDraft($result, 'openai')->assertStatus(422)->assertExactJson($message);
-        $this->postDraft($result, 'gemini')->assertStatus(422)->assertExactJson($message);
-        $this->assertSame(['claude' => 'Claude'], app(EvaluationDraftProviders::class)->available());
-        config(['services.anthropic.api_key' => '']);
-        $this->postDraft($result, 'claude')->assertStatus(422)->assertExactJson($message);
 
-        foreach ($calls as $provider => $list) {
-            $this->assertCount(0, $list, $provider);
-        }
+        $this->assertCount(0, $calls);
         $this->assertNull($result->fresh()->evaluation_text);
-    }
-
-    /**
-     * HTTP の送り手を差し替えた OpenAI の実装と、送った要求の記録（外部の AI は呼ばない）
-     *
-     * @return array{0: OpenAiEvaluationDraftGenerator, 1: \ArrayObject}
-     */
-    private function fakeOpenAi(string $text, int $status = 200, ?string $finishReason = 'stop'): array
-    {
-        $requests = new \ArrayObject;
-        $body = $status === 200
-            ? [
-                'id' => 'chatcmpl-test', 'object' => 'chat.completion', 'created' => 1760000000, 'model' => 'openai-test',
-                'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => $text], 'finish_reason' => $finishReason]],
-                'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 22, 'total_tokens' => 33],
-            ]
-            : ['error' => ['message' => $text, 'type' => 'invalid_request_error', 'code' => null, 'param' => null]];
-        $stack = HandlerStack::create(new MockHandler([new Response($status, ['Content-Type' => 'application/json'], json_encode($body))]));
-        $stack->push(Middleware::history($requests));
-
-        return [new OpenAiEvaluationDraftGenerator(new GuzzleClient(['handler' => $stack])), $requests];
-    }
-
-    public function test_OpenAIはsystemに書式の決まりuserに指示文を入れて長さの上限を付けて送る(): void
-    {
-        $result = $this->makeResult();
-        [$generator, $requests] = $this->fakeOpenAi("## お客様用レポート\n**モモちゃん**は慎重派です。\n#####\n**スタッフ用メモ**\n- 吠えに注意");
-
-        $draft = $generator->generate($result);
-
-        $request = $requests[0]['request'];
-        $body = json_decode((string) $request->getBody(), true);
-        $this->assertSame('openai-test', $body['model']);
-        $this->assertSame([
-            ['role' => 'system', 'content' => PersonalityEvaluationPrompt::FORMAT_RULES],
-            ['role' => 'user', 'content' => PersonalityEvaluationPrompt::render($result)],
-        ], $body['messages']);
-        $this->assertSame(PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS, $body['max_completion_tokens']);
-        $this->assertSame(8192, $body['max_completion_tokens']);
-        // 考える量を抑える設定は足さない
-        $this->assertArrayNotHasKey('reasoning_effort', $body);
-        $this->assertStringNotContainsString('次の決まりを必ず守ってください。', $body['messages'][1]['content']);
-        // キーは Authorization ヘッダー（URL には入れない）
-        $this->assertSame('Bearer test-openai-key', $request->getHeaderLine('Authorization'));
-        $this->assertStringNotContainsString('test-openai-key', (string) $request->getUri());
-        $this->assertStringEndsWith('/chat/completions', (string) $request->getUri());
-        // 返事の後始末は 3 社とも同じ（「#####」で分ける → Markdown → 呼び名の行）
-        $this->assertSame('モモちゃんは慎重派です。', $draft->evaluation);
-        $this->assertSame('・吠えに注意', $draft->staffMemo);
-        $this->assertFalse($draft->staffMemoMissing);
-
-        // 指示文を設定画面で変えても、system の書式の決まりは付く
-        SystemSetting::query()->create(['key' => 'evaluation_prompt_current', 'value' => '{{犬の名前}}のレポートを書いてください。']);
-        [$generator, $requests] = $this->fakeOpenAi('お客様用');
-        $generator->generate($result);
-        $body = json_decode((string) $requests[0]['request']->getBody(), true);
-        $this->assertSame(PersonalityEvaluationPrompt::FORMAT_RULES, $body['messages'][0]['content']);
-        $this->assertSame('モモのレポートを書いてください。', $body['messages'][1]['content']);
     }
 
     public function test_Geminiはキーをヘッダーで送りURLに入れずsystemInstructionに書式の決まりを入れる(): void
@@ -668,23 +580,9 @@ class PersonalityEvaluationDraftTest extends TestCase
 
             return true;
         });
-        // 考えた過程は入れず、返事の後始末は 3 社とも同じ
+        // 考えた過程は入れず、返事の後始末をする（「#####」で分ける → Markdown → 呼び名の行）
         $this->assertSame('モモちゃんは慎重派です。', $draft->evaluation);
         $this->assertSame('・吠えに注意', $draft->staffMemo);
-    }
-
-    public function test_Geminiも指示文を設定画面で変えるとその文で送り書式の決まりは付く(): void
-    {
-        $result = $this->makeResult();
-        SystemSetting::query()->create(['key' => 'evaluation_prompt_current', 'value' => '{{犬の名前}}のレポートを書いてください。']);
-        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'お客様用']]], 'finishReason' => 'STOP']]])]);
-
-        app(GeminiEvaluationDraftGenerator::class)->generate($result);
-
-        Http::assertSent(function (HttpRequest $request) {
-            return $request['systemInstruction']['parts'][0]['text'] === PersonalityEvaluationPrompt::FORMAT_RULES
-                && $request['contents'][0]['parts'][0]['text'] === 'モモのレポートを書いてください。';
-        });
     }
 
     public function test_ログにAIの名前とモデルが残り送った文と返ってきた文とキーは残らない(): void
@@ -694,11 +592,8 @@ class PersonalityEvaluationDraftTest extends TestCase
         Log::listen(function ($event) use (&$logs) {
             $logs[] = ['level' => $event->level, 'message' => $event->message, 'context' => $event->context];
         });
-        $secrets = ['test-openai-key', 'test-gemini-key', 'test-anthropic-key', 'モモ', '引っ張らずに歩きたい', '返ってきたお客様用の文', '返ってきたメモ'];
+        $secrets = ['test-gemini-key', 'モモ', '引っ張らずに歩きたい', '返ってきたお客様用の文', '返ってきたメモ'];
 
-        // 成功（OpenAI・Gemini）
-        [$generator] = $this->fakeOpenAi("返ってきたお客様用の文\n#####\n返ってきたメモ");
-        $generator->generate($result);
         // Gemini の返事は、成功 → 失敗（キーを含むエラー）の順
         Http::fakeSequence()
             ->push(['candidates' => [['content' => ['parts' => [['text' => "返ってきたお客様用の文\n#####\n返ってきたメモ"]]], 'finishReason' => 'STOP']], 'usageMetadata' => ['promptTokenCount' => 1, 'candidatesTokenCount' => 2]])
@@ -706,32 +601,25 @@ class PersonalityEvaluationDraftTest extends TestCase
         app(GeminiEvaluationDraftGenerator::class)->generate($result);
 
         $info = array_values(array_filter($logs, fn ($log) => $log['level'] === 'info'));
-        $this->assertSame(['openai', 'gemini'], array_column(array_column($info, 'context'), 'provider'));
-        $this->assertSame(['openai-test', 'gemini-test'], array_column(array_column($info, 'context'), 'model'));
-        $this->assertSame([11, 1], array_column(array_column($info, 'context'), 'input_tokens'));
-        $this->assertSame([22, 2], array_column(array_column($info, 'context'), 'output_tokens'));
+        $this->assertCount(1, $info);
+        $this->assertSame('gemini', $info[0]['context']['provider']);
+        $this->assertSame('gemini-test', $info[0]['context']['model']);
+        $this->assertSame(1, $info[0]['context']['input_tokens']);
+        $this->assertSame(2, $info[0]['context']['output_tokens']);
         foreach (['result_id', 'elapsed_ms', 'stop_reason'] as $key) {
             $this->assertArrayHasKey($key, $info[0]['context']);
-            $this->assertArrayHasKey($key, $info[1]['context']);
         }
 
         // 失敗：エラーの中にキーが入っていても伏せる
         $logs = [];
-        [$generator] = $this->fakeOpenAi('Incorrect API key provided: test-openai-key', 401);
-        try {
-            $generator->generate($result);
-            $this->fail('例外にならなかった');
-        } catch (EvaluationDraftFailedException) {
-        }
         try {
             app(GeminiEvaluationDraftGenerator::class)->generate($result);
             $this->fail('例外にならなかった');
         } catch (EvaluationDraftFailedException) {
         }
         $errors = array_values(array_filter($logs, fn ($log) => $log['level'] === 'error'));
-        $this->assertSame(['openai', 'gemini'], array_column(array_column($errors, 'context'), 'provider'));
+        $this->assertSame(['gemini'], array_column(array_column($errors, 'context'), 'provider'));
         $this->assertStringContainsString('[REDACTED]', $errors[0]['context']['error']);
-        $this->assertStringContainsString('[REDACTED]', $errors[1]['context']['error']);
 
         $this->assertNotEmpty($logs);
         foreach ([...$info, ...$errors] as $log) {
@@ -742,32 +630,18 @@ class PersonalityEvaluationDraftTest extends TestCase
         }
     }
 
-    public function test_Claudeのログにも名前が残る(): void
+    public function test_Geminiの返事が空なら失敗(): void
     {
         $result = $this->makeResult();
-        $logs = [];
-        Log::listen(function ($event) use (&$logs) {
-            $logs[] = $event->context;
-        });
-        [$generator] = $this->fakeClaude('お客様用');
-
-        $generator->generate($result);
-
-        $this->assertSame('claude', $logs[0]['provider']);
-        $this->assertSame('claude-test', $logs[0]['model']);
-    }
-
-    public function test_GeminiとOpenAIの返事が空なら失敗(): void
-    {
-        $result = $this->makeResult();
-        [$generator] = $this->fakeOpenAi('');
+        // 書き終えたが答えが空
+        $this->fakeGemini('');
         try {
-            $generator->generate($result);
+            app(GeminiEvaluationDraftGenerator::class)->generate($result);
             $this->fail('例外にならなかった');
         } catch (EvaluationDraftFailedException) {
         }
         // 考えた過程だけで答えがない（出す長さの上限に届いたときなど）
-        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => '考えた過程', 'thought' => true]]], 'finishReason' => 'MAX_TOKENS']]])]);
+        $this->fakeGemini('', 'MAX_TOKENS', [['text' => '考えた過程', 'thought' => true]]);
         $this->expectException(EvaluationDraftFailedException::class);
         app(GeminiEvaluationDraftGenerator::class)->generate($result);
     }
@@ -822,51 +696,24 @@ class PersonalityEvaluationDraftTest extends TestCase
 
     // ---- 最後まで書き終えなかったときは失敗（2026-10-20 追加：途中で切れた文が欄に入り、公開されるのを防ぐため） ----
 
-    /**
-     * 返事を差し替えた実装をコンテナに入れ、ルートから呼ばれるようにする（Gemini は Http::fake で差し替える）。
-     * Http::fake を何度も呼ぶと最初の差し替えが使われ続けるので、Gemini は毎回新しい HTTP クライアントの工場に入れ替えてから差し替える
-     */
-    private function bindFakeGenerator(string $provider, string $text, ?string $stopReason): void
-    {
-        if ($provider === 'gemini') {
-            Http::swap(new HttpFactory);
-        }
-        match ($provider) {
-            'claude' => $this->app->instance(ClaudeEvaluationDraftGenerator::class, $this->fakeClaude($text, $stopReason)[0]),
-            'openai' => $this->app->instance(OpenAiEvaluationDraftGenerator::class, $this->fakeOpenAi($text, 200, $stopReason)[0]),
-            'gemini' => Http::fake(['*' => Http::response([
-                'candidates' => [array_filter(['content' => ['role' => 'model', 'parts' => [['text' => $text]]], 'finishReason' => $stopReason], fn ($v) => $v !== null)],
-                'usageMetadata' => ['promptTokenCount' => 11, 'candidatesTokenCount' => 22, 'thoughtsTokenCount' => 33],
-            ])]),
-        };
-    }
-
-    /** @return array<string, array{completed: list<string>, failed: list<?string>}> 会社ごとの「書き終えた」と「書き終えていない」の止まった理由 */
+    /** @return array{completed: list<string>, failed: list<?string>} Gemini の「書き終えた」と「書き終えていない」の止まった理由 */
     private static function stopReasons(): array
     {
-        return [
-            'claude' => ['completed' => ['end_turn', 'stop_sequence'], 'failed' => ['max_tokens', 'refusal', 'pause_turn', 'tool_use', null]],
-            'openai' => ['completed' => ['stop'], 'failed' => ['length', 'content_filter', 'tool_calls', 'function_call', null]],
-            'gemini' => ['completed' => ['STOP'], 'failed' => ['MAX_TOKENS', 'SAFETY', 'RECITATION', 'CONTINUATION', 'OTHER', 'FINISH_REASON_UNSPECIFIED', null]],
-        ];
+        return ['completed' => ['STOP'], 'failed' => ['MAX_TOKENS', 'SAFETY', 'RECITATION', 'CONTINUATION', 'OTHER', 'FINISH_REASON_UNSPECIFIED', null]];
     }
 
-    public function test_会社ごとの最後まで書き終えた止まった理由(): void
+    public function test_Geminiの最後まで書き終えた止まった理由(): void
     {
-        $this->assertSame(['end_turn', 'stop_sequence'], ClaudeEvaluationDraftGenerator::COMPLETED_STOP_REASONS);
-        $this->assertSame(['stop'], OpenAiEvaluationDraftGenerator::COMPLETED_STOP_REASONS);
         $this->assertSame(['STOP'], GeminiEvaluationDraftGenerator::COMPLETED_STOP_REASONS);
     }
 
     public function test_最後まで書き終えたときは今までどおり成功(): void
     {
         $result = $this->makeResult();
-        foreach (self::stopReasons() as $provider => $reasons) {
-            foreach ($reasons['completed'] as $reason) {
-                $this->bindFakeGenerator($provider, "お客様用の文\n#####\nスタッフ用の文", $reason);
-                $this->postDraft($result, $provider)->assertOk()
-                    ->assertExactJson(['evaluation' => 'お客様用の文', 'staff_memo' => 'スタッフ用の文', 'staff_memo_missing' => false]);
-            }
+        foreach (self::stopReasons()['completed'] as $reason) {
+            $this->fakeGemini("お客様用の文\n#####\nスタッフ用の文", $reason);
+            $this->postDraft($result)->assertOk()
+                ->assertExactJson(['evaluation' => 'お客様用の文', 'staff_memo' => 'スタッフ用の文', 'staff_memo_missing' => false]);
         }
     }
 
@@ -876,20 +723,18 @@ class PersonalityEvaluationDraftTest extends TestCase
         $result->update(['evaluation_text' => '保存してあるアドバイス', 'staff_memo' => '保存してあるメモ']);
         $message = ['message' => 'AIで自動生成できませんでした。時間をおいてもう一度お試しください。'];
 
-        foreach (self::stopReasons() as $provider => $reasons) {
-            foreach ($reasons['failed'] as $reason) {
-                // 答え（「#####」もある）は返ってきているが、途中で止まった
-                $this->bindFakeGenerator($provider, "途中で切れたお客様用の文\n#####\n途中で切れたメモ", $reason);
-                $logs = [];
-                Log::listen(function ($event) use (&$logs) {
-                    $logs[] = $event->context['stop_reason'] ?? 'なし';
-                });
-                $response = $this->postDraft($result, $provider);
-                $response->assertStatus(502)->assertExactJson($message);
-                // 差し替えた止まった理由で失敗にしている（ログの止まった理由で確かめる）
-                $this->assertContains($reason ?? null, array_map(fn ($r) => $r === 'なし' ? null : $r, $logs), $provider.' '.($reason ?? 'null'));
-                $this->assertStringNotContainsString('途中で切れた', $response->getContent(), $provider.' '.($reason ?? 'null'));
-            }
+        foreach (self::stopReasons()['failed'] as $reason) {
+            // 答え（「#####」もある）は返ってきているが、途中で止まった
+            $this->fakeGemini("途中で切れたお客様用の文\n#####\n途中で切れたメモ", $reason);
+            $logs = [];
+            Log::listen(function ($event) use (&$logs) {
+                $logs[] = $event->context['stop_reason'] ?? 'なし';
+            });
+            $response = $this->postDraft($result);
+            $response->assertStatus(502)->assertExactJson($message);
+            // 差し替えた止まった理由で失敗にしている（ログの止まった理由で確かめる）
+            $this->assertContains($reason ?? null, array_map(fn ($r) => $r === 'なし' ? null : $r, $logs), $reason ?? 'null');
+            $this->assertStringNotContainsString('途中で切れた', $response->getContent(), $reason ?? 'null');
         }
         // 欄は変えない（保存もしない）
         $this->assertSame('保存してあるアドバイス', $result->fresh()->evaluation_text);
@@ -899,19 +744,19 @@ class PersonalityEvaluationDraftTest extends TestCase
     public function test_書き終えていないときは分ける前に失敗にする(): void
     {
         // 判定は 1 か所（EvaluationDraft::ensureCompleted）。書き終えた値のどれかなら通し、そうでなければ失敗
-        EvaluationDraft::ensureCompleted('stop', ['stop'], []);
-        foreach (['length', 'STOP', '', null] as $reason) {
+        EvaluationDraft::ensureCompleted('STOP', ['STOP'], []);
+        foreach (['MAX_TOKENS', 'stop', '', null] as $reason) {
             try {
-                EvaluationDraft::ensureCompleted($reason, ['stop'], ['provider' => 'openai']);
+                EvaluationDraft::ensureCompleted($reason, ['STOP'], ['provider' => 'gemini']);
                 $this->fail('失敗にならなかった：'.var_export($reason, true));
             } catch (EvaluationDraftFailedException) {
             }
         }
         // 区切りの「#####」がない答えでも、書き終えていなければ（全部をアドバイスにする前に）失敗
         $result = $this->makeResult();
-        [$generator] = $this->fakeOpenAi('区切りのない途中の文', 200, 'length');
+        $this->fakeGemini('区切りのない途中の文', 'MAX_TOKENS');
         $this->expectException(EvaluationDraftFailedException::class);
-        $generator->generate($result);
+        app(GeminiEvaluationDraftGenerator::class)->generate($result);
     }
 
     public function test_書き終えていないときのログに止まった理由とトークン数が残り文とキーは残らない(): void
@@ -922,38 +767,28 @@ class PersonalityEvaluationDraftTest extends TestCase
             $logs[] = ['level' => $event->level, 'message' => $event->message, 'context' => $event->context];
         });
 
-        foreach (['claude' => 'max_tokens', 'openai' => 'length', 'gemini' => 'MAX_TOKENS'] as $provider => $reason) {
-            $this->bindFakeGenerator($provider, "途中で切れたお客様用の文\n#####\n途中で切れたメモ", $reason);
-            $this->postDraft($result, $provider)->assertStatus(502);
-        }
+        $this->fakeGemini("途中で切れたお客様用の文\n#####\n途中で切れたメモ", 'MAX_TOKENS');
+        $this->postDraft($result)->assertStatus(502);
 
         $errors = array_values(array_filter($logs, fn ($log) => $log['level'] === 'error'));
-        $this->assertCount(3, $errors);
+        $this->assertCount(1, $errors);
         // 成功のログ（作成しました）は残さない
         $this->assertCount(0, array_filter($logs, fn ($log) => $log['level'] === 'info'));
-        $expected = [
-            ['claude', 'claude-test', 'max_tokens', 10, 20],
-            ['openai', 'openai-test', 'length', 11, 22],
-            ['gemini', 'gemini-test', 'MAX_TOKENS', 11, 22],
-        ];
-        foreach ($expected as $i => [$provider, $model, $reason, $input, $output]) {
-            $context = $errors[$i]['context'];
-            $this->assertSame('アドバイスのAI自動生成：最後まで書き終えませんでした', $errors[$i]['message']);
-            $this->assertSame($result->id, $context['result_id']);
-            $this->assertSame($provider, $context['provider']);
-            $this->assertSame($model, $context['model']);
-            $this->assertSame($reason, $context['stop_reason']);
-            $this->assertSame($input, $context['input_tokens']);
-            $this->assertSame($output, $context['output_tokens']);
-            $this->assertArrayHasKey('elapsed_ms', $context);
-        }
-        // 考えた分のトークン数（OpenAI は reasoning_tokens、Gemini は thoughts_tokens）
-        $this->assertArrayHasKey('reasoning_tokens', $errors[1]['context']);
-        $this->assertSame(33, $errors[2]['context']['thoughts_tokens']);
+        $context = $errors[0]['context'];
+        $this->assertSame('アドバイスのAI自動生成：最後まで書き終えませんでした', $errors[0]['message']);
+        $this->assertSame($result->id, $context['result_id']);
+        $this->assertSame('gemini', $context['provider']);
+        $this->assertSame('gemini-test', $context['model']);
+        $this->assertSame('MAX_TOKENS', $context['stop_reason']);
+        $this->assertSame(11, $context['input_tokens']);
+        $this->assertSame(22, $context['output_tokens']);
+        $this->assertArrayHasKey('elapsed_ms', $context);
+        // 考えた分のトークン数
+        $this->assertSame(33, $context['thoughts_tokens']);
         // 送った文・返ってきた文・名前・キーは残さない
         foreach ($errors as $log) {
             $all = $log['message'].json_encode($log['context'], JSON_UNESCAPED_UNICODE);
-            foreach (['test-anthropic-key', 'test-openai-key', 'test-gemini-key', 'モモ', '引っ張らずに歩きたい', '途中で切れた'] as $secret) {
+            foreach (['test-gemini-key', 'モモ', '引っ張らずに歩きたい', '途中で切れた'] as $secret) {
                 $this->assertStringNotContainsString($secret, $all, $secret);
             }
         }

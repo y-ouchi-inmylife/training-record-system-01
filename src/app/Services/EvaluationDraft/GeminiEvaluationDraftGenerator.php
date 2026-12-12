@@ -8,12 +8,13 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Gemini（Google）でアドバイスとスタッフ用メモを自動生成する（2026-10-20 追加。EvaluationDraftGenerator の実装。architecture.md 2-5-1）。
+ * 2026-12-12 変更：この機能の AI は Gemini だけにした（AppServiceProvider で EvaluationDraftGenerator に bind する）。
  *
- * SDK は入れず、Laravel の HTTP クライアントで generateContent を呼ぶ。Claude の実装（ClaudeEvaluationDraftGenerator）と同じ決まりにそろえる：
+ * SDK は入れず、Laravel の HTTP クライアントで generateContent を呼ぶ：
  * - 書式の決まり（PersonalityEvaluationPrompt::FORMAT_RULES）を systemInstruction、指示文（データを差し込んだもの）を contents（role: user）で渡す
  * - API キーは URL に入れず、ヘッダー x-goog-api-key で送る（URL がログに残っても漏れないように）
  * - 待ち時間の上限は 60 秒。再試行しない（Laravel の HTTP クライアントの retry を付けない）
- * - 出す長さの上限は generationConfig.maxOutputTokens に PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS（3 社で同じ値。考えた分も含まれる。
+ * - 出す長さの上限は generationConfig.maxOutputTokens に PersonalityEvaluationPrompt::MAX_OUTPUT_TOKENS（考えた分も含まれる。
  *   2026-10-20 変更：その前はここに 3000）
  * - ログ（laravel.log）には、結果の id・AI の名前・モデル・入力と出力のトークン数・かかった時間・止まった理由だけを残す。
  *   送った文・返ってきた文・名前・API キーは残さない。失敗のときはエラーの内容を API キーを伏せて残す
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Log;
  */
 class GeminiEvaluationDraftGenerator implements EvaluationDraftGenerator
 {
-    /** AI の名前（ログ・EvaluationDraftProviders） */
+    /** AI の名前（ログ） */
     public const NAME = 'gemini';
 
     /** 待ち時間の上限（秒） */
@@ -37,7 +38,7 @@ class GeminiEvaluationDraftGenerator implements EvaluationDraftGenerator
     /** generateContent の URL の頭（モデルの名前と :generateContent を後ろに付ける）。キーは付けない */
     public const ENDPOINT_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
-    /** キーとモデルの設定がそろっているか（そろっていなければ S-0313 にボタンを出さない） */
+    /** キーとモデルの設定がそろっているか（そろっていなければ S-0313 にボタンを出さず、送られても呼ばない〔422〕） */
     public static function isConfigured(): bool
     {
         return filled(config('services.gemini.api_key')) && filled(config('services.gemini.model'));

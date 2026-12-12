@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\EvaluationDraft\EvaluationDraftGenerator;
+use App\Services\EvaluationDraft\GeminiEvaluationDraftGenerator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
 
@@ -12,8 +14,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // 愛犬性格診断のアドバイスの AI の自動生成の実装は、押したボタンの AI の名前から EvaluationDraftProviders が選ぶ
-        // （2026-10-20 変更：その前は、ここで設定の driver から Claude の実装を bind していた）
+        // 愛犬性格診断のアドバイスの AI の自動生成は Gemini で行う（要件定義書 6-16-19、architecture.md 2-5-1）
+        $this->app->bind(EvaluationDraftGenerator::class, GeminiEvaluationDraftGenerator::class);
     }
 
     /**
