@@ -161,6 +161,7 @@ IP アドレス制限は、**トレーナー用サブドメイン（内部）の
 | メディア管理 | S-1302 メディア一覧画面 | PUT | `/media-records/{id}` | メディアの表示名を更新する | auth | 管理者、一般 |
 | メディア管理 | S-1302 メディア一覧画面 | DELETE | `/media-records/{id}` | メディアを削除する（レコード・ファイル実体） | auth | 管理者、一般 |
 | 共通 | ログアウト | POST | `/logout` | ログアウトする | auth | 全員 |
+| クライアント閲覧 | - | GET | `/manifest-client.json` | 会員側の Web アプリマニフェストを返す（`name`・`short_name` は `CLIENT_PORTAL_NAME` から作る。会員側のドメインだけ。`web` のミドルウェアを外し、セッションを始めない。**2026-12-19 追加**） | public | - |
 | クライアント閲覧 | S-1401 クライアントログイン画面 | GET | `/client-portal/login` | クライアントログイン画面を表示する | guest:client | - |
 | クライアント閲覧 | S-1401 クライアントログイン画面 | POST | `/client-portal/login` | クライアントとしてログインする | guest:client | - |
 | クライアント閲覧 | - | POST | `/client-portal/logout` | クライアントとしてログアウトする | auth:client | クライアント |
@@ -1595,6 +1596,26 @@ POST /training-records に以下を追加する。
 
 
 #### 4-1-15. クライアント閲覧
+
+##### Web アプリマニフェスト（会員側）
+
+###### GET /manifest-client.json
+
+**概要**: 会員側の Web アプリマニフェストを返す（**2026-12-19 追加**）。マイページをスマートフォンのホーム画面・パソコンのデスクトップに追加したときのアイコン名を、お客様ごとの値をリポジトリに直書きせずに `.env` の `CLIENT_PORTAL_NAME` から作るため。その前は静的ファイル `public/manifest-client.json` で、`name`・`short_name` が「トレーニング記録」の固定値だった。
+
+**認証**: なし。セッションもなし（ルートで `->withoutMiddleware('web')` を付け、`web` のミドルウェアグループ〔セッション・CSRF・`LogAccess`・`PreventPageCache` など〕を外す）。ブラウザは Cookie なしでマニフェストを読むことが多く、セッションを始めると読まれるたびにセッションの行と Cookie ができてしまうため。ログイン前の画面（`layouts/client-public`）からも読まれる。
+
+**ドメイン**: 会員側のドメイン（CLIENT_HOST）のみ。ルート名は `client-portal.manifest`。トレーナー側のドメインでは 404（トレーナー側は静的な `public/manifest-trainer.json` を使う）。
+
+**処理**:
+- `App\Http\Controllers\Client\ManifestController`（`__invoke` のみ）
+- `name`・`short_name` は、どちらも `App\Support\ClientPortalBranding::appName()`（`config('app.client_portal_name')`。空〔未設定・空文字〕なら「トレーニング記録」）。会員側の `<head>` の `apple-mobile-web-app-title` と同じ値（screen-design.md「`<title>` の供給元」）
+- ほかの項目は固定値：`start_url` `/client-portal/dashboard`、`display` `standalone`、`background_color` `#FAF7F0`、`theme_color` `#162D66`、`icons` `/icons/icon-client-192.png`（192x192）・`/icons/icon-client-512.png`（512x512）
+
+**レスポンス**:
+- 200。`Content-Type: application/manifest+json`。本文は JSON（`JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES`）
+
+---
 
 ##### S-1401 クライアントログイン画面
 

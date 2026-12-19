@@ -268,6 +268,13 @@ graph TD
 | トレーナー側 | `layouts/app`・`layouts/guest`・`layouts/error` | `config('app.trainer_portal_name')`（既定値「トレーニング記録管理システム」） |
 | 会員側 | `layouts/client`・`layouts/client-public` | `config('app.client_portal_name')`（既定値「トレーニング記録」。会員側プロダクト名の詳細は `docs/client-portal-design-plan.md` §9-1 を参照） |
 
+会員側の `<head>` のマニフェストとホーム画面のアイコン名（**2026-12-19 追加**）：
+
+| 対象 | 対象レイアウト | 出どころ |
+|---|---|---|
+| `<link rel="manifest" href="/manifest-client.json">` | `layouts/client`・`layouts/client-public`・`layouts/error`（会員側の分岐） | ルート `client-portal.manifest`（api-design.md 4-1-15「Web アプリマニフェスト（会員側）」）。`name`・`short_name` は `App\Support\ClientPortalBranding::appName()`（`config('app.client_portal_name')`。空なら「トレーニング記録」）。その前は静的ファイルで、「トレーニング記録」の固定値だった |
+| `<meta name="apple-mobile-web-app-title">`（iOS のホーム画面のアイコン名） | 同上 | `App\Support\ClientPortalBranding::appName()`（マニフェストの名前と同じ値） |
+
 #### 記述規約
 
 - **画面名は各 Blade の `@section('title', ...)` で機能名のみを渡す**（例: `@section('title', '会員一覧')`）。

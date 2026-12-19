@@ -315,7 +315,7 @@ flowchart TD
 
 | 設定キー | env | 既定 | 用途 |
 |---|---|---|---|
-| `app.client_portal_name` | `CLIENT_PORTAL_NAME` | 「トレーニング記録」 | ヘッダー帯のワードマーク・ブラウザタイトル。Blade にベタ書きしない |
+| `app.client_portal_name` | `CLIENT_PORTAL_NAME` | 「トレーニング記録」 | ヘッダー帯のワードマーク・ブラウザタイトル。Web アプリマニフェスト（`GET /manifest-client.json`）の `name`・`short_name`（ホーム画面・デスクトップのアイコン名）と、会員側の `<head>` の iOS 用 `<meta name="apple-mobile-web-app-title">`（**2026-12-19 追加**）。Blade にベタ書きしない。マニフェストとアイコン名は空にできないため、空（未設定・空文字）のときは「トレーニング記録」にする（`App\Support\ClientPortalBranding::appName()` にまとめる。api-design.md 4-1-15） |
 | `app.client_portal_company` | `CLIENT_PORTAL_COMPANY` | null | pre-auth フッターのトレーニング提供会社名（`&copy; YYYY {会社名}`）。null/空なら `<footer>` ブロックごと出力しない。**メールの件名の「【事業者名】」および差出人（From）の表示名にも使う**（null/空なら「【】」は付けず、表示名を付けない。詳細は client-portal-design-plan.md §6-1・§6-1-1） |
 | `app.client_portal_logo` | `CLIENT_PORTAL_LOGO` | `/images/mirai-dog-wellness-logo.png`（**2026-10-18 変更**：その前は null） | ヘッダー帯左のロゴ画像 URL（`public/` からの相対または絶対）。`public/` の中の画像なら `<img>` の width・height を画像のファイルから読む（screen-design.md 2-1-3）。空ならテキスト（プロダクト名）を出す |
 | `app.client_portal_privacy_url` | `CLIENT_PORTAL_PRIVACY_URL` | null | プライバシーポリシー文書の URL。お客様が最初に個人情報を預ける画面（S-1405 メールアドレス登録・S-1403 マイページ登録・S-1413 愛犬アンケート回答・S-1415 愛犬性格診断回答）で、送信ボタンの手前に同意文を表示するときに使う。**null/空なら同意文のブロックごと出力しない**（詳細は requirements.md 6-15-13） |
