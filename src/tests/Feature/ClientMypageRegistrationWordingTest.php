@@ -125,4 +125,17 @@ class ClientMypageRegistrationWordingTest extends TestCase
         $this->assertStringContainsString('マイページのご登録が完了しました。', $completed->render());
         $this->assertStringNotContainsString('初回設定', $completed->render());
     }
+
+    public function test_登録完了メールの末尾にホーム画面への追加方法が載る(): void
+    {
+        // 本番の URL と違う値を渡し、案内の URL が直書きではなく $loginUrl から出ていることを確かめる
+        $body = (new ClientSetupCompletedMail($this->client, 'https://example.test/'))->render();
+
+        $this->assertStringContainsString('■ マイページをホーム画面・デスクトップに追加する方法', $body);
+        $this->assertStringContainsString('マイページのURL：https://example.test/', $body);
+        $this->assertStringNotContainsString('miraidogwellness.inmylife1965.com', $body);
+        $this->assertStringContainsString('【iPhone・iPad（Safari）の場合】', $body);
+        $this->assertStringContainsString('【Android（Chrome）の場合】', $body);
+        $this->assertStringContainsString('【Mac（Safari）の場合】', $body);
+    }
 }
