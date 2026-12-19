@@ -49,10 +49,13 @@ magick -background none -density 1024 "$icons\favicon-client.svg" -define icon:a
 | `icon-trainer-192.png` / `icon-client-192.png` | 192x192 | PWA インストール（Android 等） |
 | `icon-trainer-512.png` / `icon-client-512.png` | 512x512 | PWA インストール（スプラッシュ等） |
 
-## manifest（`public/manifest-trainer.json` / `public/manifest-client.json`）に関する注記
+## manifest（`public/manifest-trainer.json` / `/manifest-client.json`）に関する注記
 
-- manifest は JSON 静的ファイルであり、コメントを埋め込めないためここに注記する
-- `name` / `short_name` は **manifest に直書き**しており、`.env` の `CLIENT_PORTAL_NAME` などを変更しても manifest には反映されない
-  - トレーナー側 `name`: `トレーニング記録管理システム` / `short_name`: `トレーニング記録`
-  - クライアント側 `name`: `トレーニング記録` / `short_name`: `トレーニング記録`
-- 表示名を変える場合は manifest ファイル自体を編集する必要がある
+- トレーナー側（`public/manifest-trainer.json`）は JSON 静的ファイル。コメントを埋め込めないためここに注記する
+  - `name` / `short_name` は **manifest に直書き**しており、`.env` を変更しても反映されない（`name`: `トレーニング記録管理システム` / `short_name`: `トレーニング記録`）
+  - 表示名を変える場合は manifest ファイル自体を編集する必要がある
+- クライアント側（`/manifest-client.json`）は**静的ファイルではなくルート**で返す（2026-12-19 変更。`App\Http\Controllers\Client\ManifestController`、ルート名 `client-portal.manifest`）
+  - `name` / `short_name` は `.env` の `CLIENT_PORTAL_NAME` から作る（`App\Support\ClientPortalBranding::appName()`）。空（未設定・空文字）のときは `トレーニング記録`
+  - 会員側の `<head>` の `<meta name="apple-mobile-web-app-title">`（iOS のホーム画面のアイコン名）も同じ値
+  - `public/manifest-client.json` は置かないこと（ファイルがあると nginx・Herd がそちらを先に返し、ルートに届かない）
+  - その前は静的ファイルで、`name` / `short_name` とも `トレーニング記録` の固定値だった

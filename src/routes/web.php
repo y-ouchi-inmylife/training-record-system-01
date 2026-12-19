@@ -330,6 +330,13 @@ Route::domain(config('subdomain.client_host'))->group(function () {
 
     // --- 公開（認証不要） ---
 
+    // 会員側の Web アプリマニフェスト（2026-12-19 追加。api-design.md 4-1-15）。name・short_name を CLIENT_PORTAL_NAME から作る。
+    // web のミドルウェア（セッション・CSRF・LogAccess・PreventPageCache など）を外し、読まれるたびにセッションと Cookie を作らない。
+    // 静的ファイル public/manifest-client.json は消した（ファイルがあると nginx・Herd がそちらを先に返し、ここに届かないため）
+    Route::get('manifest-client.json', \App\Http\Controllers\Client\ManifestController::class)
+        ->withoutMiddleware('web')
+        ->name('client-portal.manifest');
+
     // クライアント初回設定（S-1403、公開URL、認証不要）。
     // /client-portal/* の auth:client グループには入れず、認証不要の公開領域に置く。
     // GET 時にトークン検証と同時に client guard でログインさせる（自動ログイン）。
